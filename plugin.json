@@ -1,0 +1,104 @@
+{
+  "manifestVersion": 2,
+  "id": "inecobank",
+  "name": "Inecobank",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Card payments via Inecobank's hosted payment page (Armenian Card gateway).",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#006038",
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Inecobank.Application.InecobankPaymentGateway",
+  "sdkVersion": "1.0",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "capabilities": [],
+  "externalOrigins": [
+    "https://pg.inecoecom.am"
+  ],
+  "settings": [
+    {
+      "key": "gateway_url",
+      "label": "setting.gatewayUrl",
+      "type": "url",
+      "required": true,
+      "description": "setting.gatewayUrl.help",
+      "placeholder": "https://pg.inecoecom.am"
+    },
+    {
+      "key": "username",
+      "label": "setting.username",
+      "type": "text",
+      "required": true,
+      "description": "setting.username.help"
+    },
+    {
+      "key": "password",
+      "label": "setting.password",
+      "type": "secret",
+      "required": true,
+      "description": "setting.password.help"
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": false,
+      "description": "setting.currency.help",
+      "default": "051",
+      "options": [
+        { "value": "051", "label": "AMD" },
+        { "value": "840", "label": "USD" },
+        { "value": "978", "label": "EUR" },
+        { "value": "643", "label": "RUB" }
+      ]
+    },
+    {
+      "key": "language",
+      "label": "setting.language",
+      "type": "text",
+      "required": false,
+      "description": "setting.language.help",
+      "placeholder": "hy"
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.gatewayUrl": "Gateway base URL",
+      "setting.gatewayUrl.help": "The address of the bank's payment gateway, without a path.",
+      "setting.username": "API username",
+      "setting.username.help": "The merchant API login the bank issued for the payment gateway.",
+      "setting.password": "API password",
+      "setting.password.help": "The password of the same merchant API account.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The currency invoices are charged in. Only currencies with two decimals are offered. Defaults to AMD.",
+      "setting.language": "Payment page language",
+      "setting.language.help": "ISO 639-1 code. Defaults to hy."
+    },
+    "ru": {
+      "setting.gatewayUrl": "Базовый URL шлюза",
+      "setting.gatewayUrl.help": "Адрес платёжного шлюза банка, без пути.",
+      "setting.username": "Имя пользователя API",
+      "setting.username.help": "Логин мерчанта для API, выданный банком для платёжного шлюза.",
+      "setting.password": "Пароль API",
+      "setting.password.help": "Пароль того же API-аккаунта мерчанта.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Валюта, в которой выставляются счета. Доступны только валюты с двумя знаками после запятой. По умолчанию AMD.",
+      "setting.language": "Язык страницы оплаты",
+      "setting.language.help": "Код ISO 639-1. По умолчанию hy."
+    },
+    "hy": {
+      "setting.gatewayUrl": "Դարպասի բազային URL",
+      "setting.gatewayUrl.help": "Բանկի վճարային դարպասի հասցեն՝ առանց ուղու։",
+      "setting.username": "API օգտանուն",
+      "setting.username.help": "Բանկի տրամադրած վաճառողի API մուտքանունը վճարային դարպասի համար։",
+      "setting.password": "API գաղտնաբառ",
+      "setting.password.help": "Նույն վաճառողի API հաշվի գաղտնաբառը։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Արժույթը, որով դուրս են գրվում հաշիվները։ Առաջարկվում են միայն երկու տասնորդական նիշով արժույթները։ Լռելյայն՝ AMD։",
+      "setting.language": "Վճարման էջի լեզու",
+      "setting.language.help": "ISO 639-1 կոդ։ Լռելյայն՝ hy։"
+    }
+  }
+}

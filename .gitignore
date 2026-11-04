@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+dist/
+TestResults/
+
+# IDE and OS
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Packages and signing material never belong in the repository.
+*.zip
+*.nupkg
+*.key
+*.pem
+.env

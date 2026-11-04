@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Innovayse.Hostpanel.Plugins.Inecobank</RootNamespace>
+    <AssemblyName>Innovayse.Hostpanel.Plugins.Inecobank</AssemblyName>
+    <!-- Keep in step with "version" in ../../plugin.json; PluginManifestTests fails when they differ. -->
+    <Version>1.0.0</Version>
+    <Description>Inecobank card payments for Hostpanel, as an installable plugin.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Pinned to one exact version, never a range, a project reference or a submodule. The SDK is the
+      whole contract with the host; a new SDK version is a deliberate change in Directory.Packages.props.
+    -->
+    <PackageReference Include="Hostpanel.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <!--
+      The host owns the retry, timeout and circuit breaker policy of the named client this plugin
+      asks for, and it shares its own Polly.Core with the plugin, which only catches the exceptions
+      that policy raises. The version is the host's. scripts/package.sh stages the plugin assembly
+      alone, so no copy of this assembly ships in the package.
+    -->
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The manifest lives at the repository root; it is copied beside the assembly so the tests read the file that ships. -->
+    <None Include="..\..\plugin.json" Link="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../assets/icon.svg" Link="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Innovayse.Hostpanel.Plugins.Inecobank.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

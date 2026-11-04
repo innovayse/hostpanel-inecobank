@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    Settings shared by the plugin and its tests.
+
+    The plugin targets net8.0 on purpose: the Hostpanel SDK package targets net8.0 and the host
+    (net9.0) loads a net8.0 assembly without trouble. Building on the same target as the SDK keeps
+    the plugin from using an API the SDK's own consumers could not rely on.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Makes .editorconfig style rules (braces, unused usings, file-scoped namespaces) fail the build. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Company>Innovayse</Company>
+    <Authors>Innovayse</Authors>
+    <Copyright>Copyright (c) 2026 Innovayse</Copyright>
+    <RepositoryUrl>https://github.com/innovayse/hostpanel-inecobank</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+</Project>

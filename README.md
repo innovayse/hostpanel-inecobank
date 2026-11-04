@@ -1,0 +1,87 @@
+# Hostpanel Inecobank plugin
+
+Published by Innovayse. Card payments for [Hostpanel](https://github.com/innovayse/hostpanel) through Inecobank's hosted payment page (the Armenian Card gateway). The customer is sent to the bank's page, pays there and returns to the invoice. The plugin registers the order, reads its status, refunds it and cancels an unsettled one; it never sees a card number.
+
+It is a payment plugin built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.0.0) and installed into Hostpanel as a signed package.
+
+## Install
+
+1. Download `inecobank-<version>.zip` and its `.sha256` file from the latest [release](../../releases). The release notes carry the signing key id and its public key. Check the download first: `sha256sum -c inecobank-<version>.zip.sha256`.
+2. Make the server trust that key. Add the public key under `PluginSigning:OperatorKeys`, for example with environment variables, then restart:
+
+   ```text
+   PluginSigning__OperatorKeys__0__KeyId=<key id from the release notes>
+   PluginSigning__OperatorKeys__0__PublicKey=<public key from the release notes>
+   ```
+
+3. In the admin panel open **Plugins**, upload the zip, then restart the server from the banner. Without the key the package is refused as unsigned or signed with an unknown key.
+4. Open **Integrations**, find Inecobank, fill in the settings and enable it.
+
+### Settings
+
+| Key | Required | Meaning |
+|---|---|---|
+| `gateway_url` | yes | The gateway's base address, for example `https://pg.inecoecom.am`. An absolute `https` origin with no path and no user name or password in it; anything else is refused. The payment page address the bank returns must be on the same host. |
+| `username` | yes | Merchant API user name. |
+| `password` | yes | Merchant API password. |
+| `currency` | no | A choice of `051` (AMD), `840` (USD), `978` (EUR) or `643` (RUB). Default `051`. All four have two decimals in ISO 4217, so the amount in minor units goes to the bank as it is; a currency with another exponent is not offered. |
+| `language` | no | Payment page language, ISO 639-1. Default `hy`. |
+
+The plugin id (`inecobank`) and these keys are the ones installations already use, so settings, secrets, invoices and ledger rows keep working.
+
+## Status mapping
+
+`orderStatus` 2 (deposited) is paid. 6 (authorization declined) is declined, and so is an order id the bank does not know. 0, 1 and 5 are pending. 3 (authorization reversed) and 4 (refunded) are pending too, not declined: the SDK has no refunded state, and declined would tell the host the session is dead so another may open against money that was taken and returned. Pending keeps the host waiting and credits nothing, so an operator settles it.
+
+## Refunds and cancelling
+
+* `refund.do` has no idempotency key, so a repeated call whose answer was lost would refund twice. Before refunding, the plugin reads `getOrderStatusExtended.do` and skips the refund, answering the same reference, when the refunded total the bank reports (`paymentAmountInfo.refundedAmount`, or the whole order amount for an order in status 4) is at least `AlreadyRefundedMinor + AmountMinor` of the instruction, where `AlreadyRefundedMinor` is what the host recorded as refunded before this refund. Otherwise it sends the refund, so a second partial refund smaller than the first is sent and only a retry is skipped. The bank gives no refund reference, so the reference is the gateway order id. If the status cannot be read the call throws and nothing is refunded.
+* `IPaymentCancelPlugin` is implemented with `reverse.do`. An order that is registered, pre-authorized or in 3-D Secure (0, 1, 5) is reversed and answers `Cancelled`. An order already reversed (3) answers `AlreadyCancelled`. A deposited, refunded or declined order, an order id the bank does not know, and a reverse the bank refuses while the order is not reversed answer `NotCancellable`. A failure on our side of the call throws, because the outcome is then unknown.
+
+## How it talks to the host
+
+* The plugin asks the host's `IHttpClientFactory` for the client named `inecobank`. The retry, timeout and circuit breaker policy belongs to the host; the plugin only translates the failures that policy raises into its own `InecobankApiException`.
+* Only `getOrderStatusExtended.do` is safe to repeat. The host's policy repeats that one call and never `register.do`, `refund.do` or `reverse.do`.
+* Settings arrive through `IConfiguration` under `integration:inecobank:*`, exactly as the SDK documents.
+
+## Develop
+
+Needs the .NET 8 SDK and nothing else: no Hostpanel checkout, no running host and no network access to the gateway. The gateway is replaced by a stand-in in the tests.
+
+```bash
+dotnet build -c Release
+dotnet test -c Release --no-build
+```
+
+Layout:
+
+```text
+src/Innovayse.Hostpanel.Plugins.Inecobank/        the plugin project: Domain, Application, Infrastructure
+tests/Innovayse.Hostpanel.Plugins.Inecobank.Tests/ tests that mirror the layers, plus the architecture test
+plugin.json                                 manifest version 2
+assets/icon.svg                             the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+scripts/package.sh                          stages the folder that is signed and zipped
+rules/                                      the house rules, read them before a change
+.github/workflows/                          ci.yml and release.yml
+```
+
+Dependencies point inward only: Infrastructure uses Application and Domain, Application uses Domain. See [CONTRIBUTING.md](CONTRIBUTING.md) and [rules/README.md](rules/README.md).
+
+## Signing and release
+
+1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Inecobank/Innovayse.Hostpanel.Plugins.Inecobank.csproj` (a test fails when they differ) and add a line to `CHANGELOG.md`.
+2. Merge, then push a tag `v<version>` that equals the manifest version.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `assets/icon.svg` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release.
+
+The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with. To move it, change that variable in a reviewed change.
+
+One-time repository setup:
+
+* Create an environment named `release`. Restrict it to the `v*` tags and require a reviewer.
+* Add two environment secrets: `PLUGIN_SIGNING_KEY`, the base64 of the 32-byte Ed25519 private key as the signer's `keygen` command writes it, and `PLUGIN_SIGNING_KEY_ID`, the key id operators trust (1 to 64 characters of `a-z`, `0-9`, `.`, `-`, `_`).
+* Add the repository variable `HOSTPANEL_SIGNER_REF`, the commit of the Hostpanel repository to sign with.
+* Generate the key with the signer on a machine outside any git working tree and keep the private key in a password manager. The private key is never committed.
+
+## Licence
+
+GNU Affero General Public License v3.0 or later, the same as Hostpanel. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

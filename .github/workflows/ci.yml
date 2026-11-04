@@ -1,0 +1,76 @@
+name: CI
+
+# Builds, tests and checks the package on every pull request and push. It needs no secrets, which is also what
+# makes it safe to run on pull requests from forks. Signing lives only in release.yml.
+#
+# Third-party actions are pinned to a commit SHA with the version in a comment.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  PROJECT: src/Innovayse.Hostpanel.Plugins.Inecobank
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore Innovayse.Hostpanel.Plugins.Inecobank.sln
+
+      - name: Build, warnings are errors
+        run: dotnet build Innovayse.Hostpanel.Plugins.Inecobank.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test Innovayse.Hostpanel.Plugins.Inecobank.sln -c Release --no-build
+
+  package:
+    name: Package check
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build the plugin
+        run: |
+          dotnet restore "$PROJECT"
+          dotnet build "$PROJECT" -c Release --no-restore
+
+      - name: Stage the package folder
+        run: sh scripts/package.sh "$RUNNER_TEMP/package"
+
+      # The host refuses a package that carries an assembly it already provides, so the staged folder must hold
+      # exactly the plugin assembly, plugin.json, assets/icon.svg and LICENSE.
+      - name: Check the package contents
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/package"
+          test "$(ls -1 | wc -l)" -eq 4
+          test -f plugin.json
+          test -f assets/icon.svg
+          test -f LICENSE
+          test -f Innovayse.Hostpanel.Plugins.Inecobank.dll
