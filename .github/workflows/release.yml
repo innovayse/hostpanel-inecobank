@@ -169,7 +169,7 @@ jobs:
           archive="${PLUGIN_ID}-${VERSION}.zip"
           # plugin.json must be at the root of the archive, so zip the folder contents.
           (cd "stage/$PLUGIN_ID" && zip -r -X "$GITHUB_WORKSPACE/release/$archive" .)
-          if unzip -l "release/$archive" | grep -q -E 'Innovayse\.SDK|Polly|Microsoft\.Extensions'; then
+          if unzip -l "release/$archive" | grep -q -E 'Hostpanel\.Sdk|Innovayse\.SDK|Polly|Microsoft\.Extensions'; then
             echo "The package carries an assembly the host provides." >&2
             exit 1
           fi
