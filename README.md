@@ -2,7 +2,7 @@
 
 Published by Innovayse. Card payments for [Hostpanel](https://github.com/innovayse/hostpanel) through Inecobank's hosted payment page (the Armenian Card gateway). The customer is sent to the bank's page, pays there and returns to the invoice. The plugin registers the order, reads its status, refunds it and cancels an unsettled one; it never sees a card number.
 
-It is a payment plugin built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.0.0) and installed into Hostpanel as a signed package.
+It is a payment plugin built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.1.0) and installed into Hostpanel as a signed package.
 
 ## Install
 
