@@ -1,17 +1,25 @@
 # Hostpanel Inecobank plugin
 
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/) |
+[Payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) |
+[Inecobank on the plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/inecobank) |
+[Discord](https://discord.gg/NfqTkyTgD)
+
+**Where to get it.** This plugin has its own page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/inecobank). **Configuration.** The settings are listed below. For how payment gateways are set up and how online payments are confirmed, see the [payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) in the Hostpanel documentation.
+
 Published by Innovayse. Card payments for [Hostpanel](https://github.com/innovayse/hostpanel) through Inecobank's hosted payment page (the Armenian Card gateway). The customer is sent to the bank's page, pays there and returns to the invoice. The plugin registers the order, reads its status, refunds it and cancels an unsettled one; it never sees a card number.
 
 It is a payment plugin built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.1.0) and installed into Hostpanel as a signed package.
 
 ## Install
 
-1. Download `inecobank-<version>.zip` and its `.sha256` file from the latest [release](../../releases). The release notes carry the signing key id and its public key. Check the download first: `sha256sum -c inecobank-<version>.zip.sha256`.
+1. Download `inecobank-<version>.zip` and its `.sha256` file from the plugin page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/inecobank). The signing key id and its public key are published with the download. Check the download first: `sha256sum -c inecobank-<version>.zip.sha256`.
 2. Make the server trust that key. Add the public key under `PluginSigning:OperatorKeys`, for example with environment variables, then restart:
 
    ```text
-   PluginSigning__OperatorKeys__0__KeyId=<key id from the release notes>
-   PluginSigning__OperatorKeys__0__PublicKey=<public key from the release notes>
+   PluginSigning__OperatorKeys__0__KeyId=<key id published with the download>
+   PluginSigning__OperatorKeys__0__PublicKey=<public key published with the download>
    ```
 
 3. In the admin panel open **Plugins**, upload the zip, then restart the server from the banner. Without the key the package is refused as unsigned or signed with an unknown key.
