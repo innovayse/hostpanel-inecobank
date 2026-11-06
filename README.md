@@ -14,12 +14,12 @@ It is a payment plugin built only against the published [`Hostpanel.Sdk`](https:
 
 ## Install
 
-1. Download `inecobank-<version>.zip` and its `.sha256` file from the latest [release](../../releases). The release notes carry the signing key id and its public key. Check the download first: `sha256sum -c inecobank-<version>.zip.sha256`.
+1. Download `inecobank-<version>.zip` and its `.sha256` file from the plugin page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/inecobank). The signing key id and its public key are published with the download. Check the download first: `sha256sum -c inecobank-<version>.zip.sha256`.
 2. Make the server trust that key. Add the public key under `PluginSigning:OperatorKeys`, for example with environment variables, then restart:
 
    ```text
-   PluginSigning__OperatorKeys__0__KeyId=<key id from the release notes>
-   PluginSigning__OperatorKeys__0__PublicKey=<public key from the release notes>
+   PluginSigning__OperatorKeys__0__KeyId=<key id published with the download>
+   PluginSigning__OperatorKeys__0__PublicKey=<public key published with the download>
    ```
 
 3. In the admin panel open **Plugins**, upload the zip, then restart the server from the banner. Without the key the package is refused as unsigned or signed with an unknown key.
