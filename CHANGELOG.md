@@ -7,6 +7,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- The plugin icon is now the official Inecobank mark from inecobank.am instead of a hand drawn placeholder.
 - Built against `Hostpanel.Sdk` 3.0.0 (renamed from `Innovayse.SDK`) from nuget.org, pinned to that exact version.
 - `nuget.config` keeps nuget.org as the only source and carries a commented local source line for trying an unpublished SDK.
 - Refunds go through `RefundAsync(RefundInstruction)`. The bank's `refund.do` has no idempotency key, so the order status is read first and the refund is skipped when the refunded total is at least `AlreadyRefundedMinor + AmountMinor` of the instruction, so a retry is skipped and a later smaller partial refund is sent.
