@@ -5,6 +5,8 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-08
+
 ### Changed
 
 - The plugin icon is now the official Inecobank mark from inecobank.am instead of a hand drawn placeholder.
