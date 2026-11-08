@@ -17,6 +17,27 @@ name: Release
 #     non-SHA value before it checks anything out, so a release never signs with a tool nobody pinned.
 #   - A tag protection rule for v* so only maintainers can push a release tag.
 #
+# Marketplace publishing (the publish job, after the GitHub release):
+#   - Environment secret HOSTPANEL_PLUGINS_API_KEY: an upload-only organization API key (prefix hpk_) of the official
+#     publisher, made in the marketplace publisher dashboard. Keep it in the "release" environment, not a repository
+#     secret, so only the approved, tag-triggered jobs can read it.
+#   - Variable HOSTPANEL_PLUGINS_API_URL, set at organization or repository level: the https origin of the marketplace
+#     API, an innovayse.com subdomain with no path, port or user info.
+#   - Both must be set: the sign job refuses to start when either is missing or malformed, before anything is
+#     signed or released, and publishing never skips. The plugin id inecobank must already be reserved under the
+#     official publisher; pricing is a marketplace setting this workflow cannot change. The key is read from the
+#     environment only and is never printed.
+#   - The publish job always uploads the signed zip downloaded from the GitHub release, never a freshly signed one,
+#     so a re-run sends the very same bytes. When the release already exists the plan job skips building and signing,
+#     so a tag whose release is already there (v1.0.0) is never built, signed or released again.
+#   - HTTP 201 passes. 409 VERSION_ALREADY_PUBLISHED passes only when the marketplace's stored sha256 equals the
+#     release asset's; a different package under the same version fails. A version that lands in the review queue is
+#     reported as a warning and in the job summary: it is stored but not offered until a marketplace administrator
+#     publishes it.
+#   - To retry only the upload for an existing release, run this workflow by hand (workflow_dispatch) from the tag
+#     ref itself (Use workflow from: the tag) and enter the same tag as the input. It runs the publish job alone, in
+#     the release environment.
+#
 # A tag is signed only when its commit is an ancestor of origin/main.
 #
 # Third-party actions are pinned to a commit SHA with the version in a comment.
@@ -25,6 +46,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to upload to the marketplace (vMAJOR.MINOR.PATCH). Run from that tag ref.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -36,8 +63,33 @@ env:
   PROJECT: src/Innovayse.Hostpanel.Plugins.Inecobank
 
 jobs:
+  plan:
+    name: Look for an existing release
+    # A tag push only. It has no secrets: a re-run of a tag whose release exists must not build or sign again.
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release_exists: ${{ steps.release.outputs.exists }}
+    steps:
+      - name: Does the release exist
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The release $TAG exists already; it is not built, signed or created again."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   package:
     name: Build, test and stage
+    needs: plan
+    if: ${{ needs.plan.outputs.release_exists != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -114,6 +166,25 @@ jobs:
           set -eu
           if ! printf '%s' "$SIGNER_REF" | grep -Eq '^[0-9a-f]{40}$'; then
             echo "Set the HOSTPANEL_SIGNER_REF repository variable to a full 40 character commit SHA of innovayse/hostpanel." >&2
+            exit 1
+          fi
+
+      - name: Refuse a missing marketplace configuration
+        # Checked before anything is signed or released: a release that exists on GitHub but could not be published
+        # would burn its version number on one side only, and a missing secret must never mean a silent skip.
+        env:
+          HOSTPANEL_PLUGINS_API_KEY: ${{ secrets.HOSTPANEL_PLUGINS_API_KEY }}
+          HOSTPANEL_PLUGINS_API_URL: ${{ vars.HOSTPANEL_PLUGINS_API_URL }}
+        run: |
+          set -eu
+          if [ -z "$HOSTPANEL_PLUGINS_API_KEY" ]; then
+            echo "::error::Set the HOSTPANEL_PLUGINS_API_KEY secret in the release environment (an upload-only marketplace publisher key)."
+            exit 1
+          fi
+          # A bash match, not grep: grep tests line by line and would pass a value whose first line is valid.
+          url_pattern='^https://[a-z0-9.-]+\.innovayse\.com$'
+          if ! [[ "$HOSTPANEL_PLUGINS_API_URL" =~ $url_pattern ]]; then
+            echo "::error::Set the HOSTPANEL_PLUGINS_API_URL variable (organization or repository level) to the https origin of the marketplace API: an innovayse.com subdomain, without a path, port or user info."
             exit 1
           fi
 
@@ -194,3 +265,128 @@ jobs:
           cat release-notes.txt >> "$GITHUB_STEP_SUMMARY"
           gh release create "$TAG" "release/$ARCHIVE" "release/$ARCHIVE.sha256" \
             --repo "$GITHUB_REPOSITORY" --title "Inecobank plugin $VERSION" --notes-file release-notes.txt
+
+  publish:
+    name: Upload to the plugin marketplace
+    needs: [plan, sign]
+    # After the GitHub release, so a failed upload never loses the release. It runs after a successful sign job, after
+    # a plan that found the release already there (sign is then skipped), and alone on a manual run.
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (needs.plan.result == 'success' && (needs.sign.result == 'success' || needs.plan.outputs.release_exists == 'true'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Download the signed package from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$REF_NAME"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # The release environment only accepts v* tags, and the code that runs must be the tagged code.
+            if [ "$REF_TYPE" != "tag" ] || [ "$INPUT_TAG" != "$REF_NAME" ]; then
+              echo "::error::Run the workflow from the tag ref itself and enter the same tag as the input."
+              exit 1
+            fi
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag $tag is not vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          version="${tag#v}"
+          archive="${PLUGIN_ID}-${version}.zip"
+          mkdir -p download
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir download --pattern "$archive" --pattern "$archive.sha256"
+          # The asset must be the one the release holds, byte for byte, and intact.
+          (cd download && sha256sum -c "$archive.sha256")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Upload to the plugin marketplace
+        env:
+          HOSTPANEL_PLUGINS_API_KEY: ${{ secrets.HOSTPANEL_PLUGINS_API_KEY }}
+          HOSTPANEL_PLUGINS_API_URL: ${{ vars.HOSTPANEL_PLUGINS_API_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HOSTPANEL_PLUGINS_API_KEY" ]; then
+            echo "::error::Set the HOSTPANEL_PLUGINS_API_KEY secret in the release environment; the package was not published."
+            exit 1
+          fi
+          url_pattern='^https://[a-z0-9.-]+\.innovayse\.com$'
+          if ! [[ "$HOSTPANEL_PLUGINS_API_URL" =~ $url_pattern ]]; then
+            echo "::error::Set the HOSTPANEL_PLUGINS_API_URL variable (organization or repository level) to the https origin of the marketplace API: an innovayse.com subdomain, without a path, port or user info."
+            exit 1
+          fi
+          zip="download/${ARCHIVE}"
+          body="$(mktemp)"
+          trap 'rm -f -- "$body"' EXIT
+
+          # Calls the marketplace and prints the HTTP status. The key goes to curl through a config on stdin, so it
+          # never appears in a process list or a trace. Arguments: the file for the reply body, then curl options.
+          api() {
+            local out="$1"
+            shift
+            printf 'header = "Authorization: Bearer %s"\n' "$HOSTPANEL_PLUGINS_API_KEY" |
+              curl --silent --show-error --config - --output "$out" --write-out '%{http_code}' \
+                --max-time 300 --retry 2 --retry-connrefused --header 'Accept: application/json' "$@"
+          }
+
+          # Prints the server's type and detail without letting it start a workflow command: the text is cut,
+          # stripped of control characters and wrapped in a stop-commands block with a random token.
+          show_detail() {
+            local token
+            token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+            echo "::stop-commands::${token}"
+            jq -r '[.type, .detail] | map(select(. != null)) | join(": ")' "$body" 2> /dev/null |
+              tr -d '\000-\010\013-\037' | head -c 500 || true
+            echo
+            echo "::${token}::"
+          }
+
+          status="$(api "$body" --request POST --form "file=@${zip};type=application/zip" \
+            "${HOSTPANEL_PLUGINS_API_URL}/v1/plugins/${PLUGIN_ID}/versions")"
+          if [ "$status" = "201" ]; then
+            result="$(jq -r '.status // empty' "$body")"
+            case "$result" in
+              Published)
+                echo "Published ${PLUGIN_ID} ${VERSION} to the marketplace." | tee -a "$GITHUB_STEP_SUMMARY"
+                ;;
+              InReview)
+                msg="${PLUGIN_ID} ${VERSION} was stored but is in the marketplace review queue. It is not offered until an administrator publishes it."
+                echo "::warning::${msg}"
+                echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+                ;;
+              *)
+                echo "::error::The marketplace accepted the upload but answered an unknown version status."
+                exit 1
+                ;;
+            esac
+          elif [ "$status" = "409" ] && jq -e '.type == "VERSION_ALREADY_PUBLISHED"' "$body" > /dev/null 2>&1; then
+            # A 409 is success only when the stored package is this very one; the same version with other bytes
+            # would otherwise look published while the marketplace serves a different file.
+            lookup="$(api "$body" --request GET "${HOSTPANEL_PLUGINS_API_URL}/v1/plugins/${PLUGIN_ID}/versions/${VERSION}")"
+            remote_sha=""
+            if [ "$lookup" = "200" ]; then
+              remote_sha="$(jq -r '.sha256 // empty' "$body" 2> /dev/null | tr 'A-F' 'a-f' || true)"
+            fi
+            if ! [[ "$remote_sha" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::${PLUGIN_ID} ${VERSION} already exists on the marketplace, but its sha256 could not be read (HTTP ${lookup}), so it cannot be compared with the release asset."
+              exit 1
+            fi
+            local_sha="$(sha256sum "$zip" | cut -d ' ' -f 1)"
+            if [ "$remote_sha" != "$local_sha" ]; then
+              echo "::error::${PLUGIN_ID} ${VERSION} already exists on the marketplace with a different package (marketplace sha256 ${remote_sha}, release asset sha256 ${local_sha}). It is not treated as published."
+              exit 1
+            fi
+            echo "::notice::${PLUGIN_ID} ${VERSION} is already published to the marketplace with the same package, nothing to do."
+          else
+            echo "::error::The marketplace refused the upload with HTTP ${status}."
+            show_detail
+            exit 1
+          fi
