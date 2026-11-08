@@ -8,6 +8,7 @@
   "type": "Payment",
   "category": "Payment Gateways",
   "color": "#006038",
+  "tags": ["payments", "cards", "armenia", "bank"],
   "icon": "assets/icon.svg",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Inecobank.Application.InecobankPaymentGateway",
   "sdkVersion": "1.0",

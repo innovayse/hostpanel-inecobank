@@ -68,6 +68,8 @@ src/Innovayse.Hostpanel.Plugins.Inecobank/        the plugin project: Domain, Ap
 tests/Innovayse.Hostpanel.Plugins.Inecobank.Tests/ tests that mirror the layers, plus the architecture test
 plugin.json                                 manifest version 2
 assets/icon.svg                             the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+screenshots/inecobank-cover.webp               the cover image the marketplace shows (WebP, at most 2 MiB), shipped in the package
+design/inecobank-cover.svg                     the editable source of the cover image (not packaged)
 scripts/package.sh                          stages the folder that is signed and zipped
 rules/                                      the house rules, read them before a change
 .github/workflows/                          ci.yml and release.yml
@@ -79,7 +81,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Inecobank/Innovayse.Hostpanel.Plugins.Inecobank.csproj` (a test fails when they differ) and add a line to `CHANGELOG.md`.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
-3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `assets/icon.svg` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release.
+3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `assets/icon.svg`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with. To move it, change that variable in a reviewed change.
 
