@@ -82,6 +82,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Inecobank/Innovayse.Hostpanel.Plugins.Inecobank.csproj` (a test fails when they differ) and add a line to `CHANGELOG.md`.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
 3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `assets/icon.svg`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release.
+4. After the GitHub release the `publish` job uploads that signed zip to the plugin marketplace.
 
 The signing tool is checked out from the public Hostpanel repository at the commit held in the repository variable `HOSTPANEL_SIGNER_REF`, so the format a package is signed in is the code the host verifies it with. To move it, change that variable in a reviewed change.
 
@@ -90,7 +91,18 @@ One-time repository setup:
 * Create an environment named `release`. Restrict it to the `v*` tags and require a reviewer.
 * Add two environment secrets: `PLUGIN_SIGNING_KEY`, the base64 of the 32-byte Ed25519 private key as the signer's `keygen` command writes it, and `PLUGIN_SIGNING_KEY_ID`, the key id operators trust (1 to 64 characters of `a-z`, `0-9`, `.`, `-`, `_`).
 * Add the repository variable `HOSTPANEL_SIGNER_REF`, the commit of the Hostpanel repository to sign with.
+* Add the environment secret `HOSTPANEL_PLUGINS_API_KEY`, an upload-only organization API key (prefix `hpk_`) of the official publisher, and the variable `HOSTPANEL_PLUGINS_API_URL` (organization or repository level), the https origin of the marketplace API: an `innovayse.com` subdomain (`https://<name>.innovayse.com`) with no path, port or user info. The plugin id `inecobank` must be reserved under the official publisher first; pricing is a marketplace setting the workflow cannot change.
 * Generate the key with the signer on a machine outside any git working tree and keep the private key in a password manager. The private key is never committed.
+
+### Marketplace upload
+
+The `sign` job refuses to start when the key or the URL is missing or malformed, before anything is signed or released, so publishing is never skipped silently. The key is read from the environment only and is never printed. The `publish` job downloads the signed zip and its `.sha256` from the GitHub release, checks the checksum and uploads that exact file (`POST /v1/plugins/inecobank/versions`), so a re-run always sends the same bytes.
+
+* `201` passes. A version whose status is `InReview` is reported as a warning and in the job summary: it is stored but not offered until a marketplace administrator publishes it.
+* `409 VERSION_ALREADY_PUBLISHED` passes only when the sha256 the marketplace reports for that version equals the release asset's. A different package under the same version fails the job.
+* Any other answer fails the job and prints the API's error type and detail inside a stop-commands block, so server text cannot start a workflow command.
+* When the GitHub release for the tag already exists, the `plan` job skips building, signing and creating it. A tag with an existing release, such as `v1.0.0`, is therefore never rebuilt or re-signed.
+* To retry only the upload for an existing release, run the `Release` workflow by hand (`workflow_dispatch`) from the tag ref itself and enter the same tag as the `tag` input. It runs the `publish` job alone, in the `release` environment.
 
 ## Licence
 

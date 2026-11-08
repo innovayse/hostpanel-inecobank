@@ -13,6 +13,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- The release workflow uploads the signed package to the plugin marketplace after the GitHub release. It needs the `HOSTPANEL_PLUGINS_API_KEY` environment secret and the `HOSTPANEL_PLUGINS_API_URL` variable (organization or repository level, an `innovayse.com` https origin with no path, port or user info) and refuses to run without them. A tag whose GitHub release already exists is not built or signed again; its signed zip is downloaded from the release and uploaded. An already published version counts as success only when the sha256 matches, and a manual run with a tag input retries just the upload.
 - Marketplace listing: `tags` in `plugin.json` (payments, cards, armenia, bank) and a cover image. The cover is `screenshots/inecobank-cover.webp`, which the package carries in its `screenshots` folder so the marketplace shows it; its editable source is `design/inecobank-cover.svg`. The package check and the release staging now include it, and `PluginListingTests` pins the tags and the image.
 - `IPaymentCancelPlugin`: cancelling an unpaid or authorized order through `reverse.do`.
 
