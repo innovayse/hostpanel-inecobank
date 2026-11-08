@@ -64,13 +64,14 @@ jobs:
         run: sh scripts/package.sh "$RUNNER_TEMP/package"
 
       # The host refuses a package that carries an assembly it already provides, so the staged folder must hold
-      # exactly the plugin assembly, plugin.json, assets/icon.svg and LICENSE.
+      # exactly the plugin assembly, plugin.json, assets/icon.svg, LICENSE and the screenshots folder.
       - name: Check the package contents
         run: |
           set -eu
           cd "$RUNNER_TEMP/package"
-          test "$(ls -1 | wc -l)" -eq 4
+          test "$(ls -1 | wc -l)" -eq 5
           test -f plugin.json
           test -f assets/icon.svg
+          test -f screenshots/inecobank-cover.webp
           test -f LICENSE
           test -f Innovayse.Hostpanel.Plugins.Inecobank.dll
