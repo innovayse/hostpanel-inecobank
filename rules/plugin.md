@@ -37,7 +37,7 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
 
 ## The package
 
-A package is a folder with exactly four files: the plugin assembly, `plugin.json`, `assets/icon.svg` (the icon `plugin.json` names, a plain SVG with no script, no event handler and no external reference) and `LICENSE`. `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
+A package is a folder with exactly these entries: the plugin assembly, `plugin.json`, `CHANGELOG.md` (the marketplace reads the release notes of the version from it), `screenshots/` (the images the marketplace shows), `assets/icon.svg` (the icon `plugin.json` names, a plain SVG with no script, no event handler and no external reference) and `LICENSE`. `scripts/package.sh <folder>` stages it from a Release build. Never copy the whole build output.
 
 ## Signing
 
@@ -49,7 +49,7 @@ A package is a folder with exactly four files: the plugin assembly, `plugin.json
 
 ## Release
 
-1. Bump `version` in `plugin.json` and `Version` in the project (a test fails when they differ), and add a line to `CHANGELOG.md`.
+1. Bump `version` in `plugin.json` and `Version` in the project (a test fails when they differ), and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package, the marketplace shows that section as the release notes, and the release stops without it.
 2. Merge, then push the tag `v<version>`.
 3. `release.yml` builds, tests, stages the package, signs it in the `release` environment and attaches the signed zip and its checksum to a GitHub release.
 
