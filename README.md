@@ -79,7 +79,7 @@ Dependencies point inward only: Infrastructure uses Application and Domain, Appl
 
 ## Signing and release
 
-1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Inecobank/Innovayse.Hostpanel.Plugins.Inecobank.csproj` (a test fails when they differ) and add a line to `CHANGELOG.md`.
+1. Bump `version` in `plugin.json` and `Version` in `src/Innovayse.Hostpanel.Plugins.Inecobank/Innovayse.Hostpanel.Plugins.Inecobank.csproj` (a test fails when they differ) and add a `CHANGELOG.md` section headed `## [X.Y.Z]` with at least 10 characters of notes: the file ships inside the package, the marketplace shows that section as the release notes, and the release stops without it.
 2. Merge, then push a tag `v<version>` that equals the manifest version.
 3. `release.yml` builds and tests without any secret, then a second job in the protected `release` environment signs the staged folder (the plugin assembly, `plugin.json`, `assets/icon.svg`, `screenshots/` and `LICENSE` only) and attaches the signed zip and its checksum to a GitHub release.
 4. After the GitHub release the `publish` job uploads that signed zip to the plugin marketplace.
