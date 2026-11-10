@@ -109,6 +109,27 @@ public sealed partial class PluginListingTests
         size.Value.Height.Should().BeInRange(1, MaxSidePixels);
     }
 
+    /// <summary>Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most ten, and each has its editable SVG source in the design folder.</summary>
+    [Fact]
+    public void Screenshots_AreWithinTheMarketplaceLimitsAndHaveSources()
+    {
+        const int maxScreenshots = 10;
+        var files = Directory.GetFiles(Path.Combine(RepositoryRoot(), "screenshots"), "*.webp");
+
+        files.Should().HaveCountGreaterThan(1).And.HaveCountLessThanOrEqualTo(maxScreenshots);
+        foreach (var file in files)
+        {
+            var bytes = File.ReadAllBytes(file);
+            var size = ReadWebpSize(bytes);
+
+            bytes.Length.Should().BeInRange(1, MaxImageBytes, "{0} must stay under the marketplace size limit", file);
+            size.Should().NotBeNull("{0} must be a WebP image", file);
+            size!.Value.Width.Should().BeInRange(1, MaxSidePixels);
+            size.Value.Height.Should().BeInRange(1, MaxSidePixels);
+            File.Exists(Path.Combine(RepositoryRoot(), "design", Path.GetFileNameWithoutExtension(file) + ".svg")).Should().BeTrue("{0} needs its SVG source", file);
+        }
+    }
+
     /// <summary>The editable source of the cover stays in the repository, so the picture can be changed without redrawing it.</summary>
     [Fact]
     public void Cover_HasItsSvgSource()
