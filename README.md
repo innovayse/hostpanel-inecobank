@@ -39,7 +39,7 @@ The plugin id (`inecobank`) and these keys are the ones installations already us
 
 ## Status mapping
 
-`orderStatus` 2 (deposited) is paid. 6 (authorization declined) is declined, and so is an order id the bank does not know. 0, 1 and 5 are pending. 3 (authorization reversed) and 4 (refunded) are pending too, not declined: the SDK has no refunded state, and declined would tell the host the session is dead so another may open against money that was taken and returned. Pending keeps the host waiting and credits nothing, so an operator settles it.
+`orderStatus` 2 (deposited) is paid, but only when the bank states a positive `amount` and a `currency` the plugin offers; otherwise it stays pending with a warning. 6 (authorization declined) is declined, and so is an order id the bank does not know. 0, 1 and 5 are pending. 3 (authorization reversed) and 4 (refunded) are pending too, not declined: the SDK has no refunded state, and declined would tell the host the session is dead so another may open against money that was taken and returned. Pending keeps the host waiting and credits nothing, so an operator settles it.
 
 ## Refunds and cancelling
 

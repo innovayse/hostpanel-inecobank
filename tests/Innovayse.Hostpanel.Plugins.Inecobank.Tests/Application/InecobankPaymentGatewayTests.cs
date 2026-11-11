@@ -136,7 +136,7 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     public async Task GetStatusAsync_MapsOrderStatus(int orderStatus, GatewayPaymentState expected)
     {
         var gateway = CreateGateway();
-        _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}},"authRefNum":"ref-1"}""");
+        _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}},"authRefNum":"ref-1","amount":120000,"currency":"051"}""");
 
         var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
 
@@ -212,12 +212,34 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         ex.Message.Should().NotContain("Access denied");
     }
 
+    /// <summary>A deposited order without a positive amount or a currency the plugin offers is held as pending, never paid.</summary>
+    /// <param name="body">The status answer of the gateway.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"051"}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":0,"currency":"051"}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":-100,"currency":"051"}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000,"currency":"999"}""")]
+    public async Task GetStatusAsync_DepositedWithoutAPositiveAmountOrAKnownCurrency_IsPending(string body)
+    {
+        var gateway = CreateGateway();
+        _http.Enqueue(body);
+
+        var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
+
+        status.State.Should().Be(GatewayPaymentState.Pending);
+        status.TransactionId.Should().BeNull();
+        status.AmountMinor.Should().BeNull();
+        status.Currency.Should().BeNull();
+    }
+
     /// <summary>Get status async, paid without auth ref num, falls back to gateway order id.</summary>
     [Fact]
     public async Task GetStatusAsync_PaidWithoutAuthRefNum_FallsBackToGatewayOrderId()
     {
         var gateway = CreateGateway();
-        _http.Enqueue("""{"errorCode":0,"orderStatus":2}""");
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":120000,"currency":"051"}""");
 
         var status = await gateway.GetStatusAsync("gw-9", CancellationToken.None);
 
