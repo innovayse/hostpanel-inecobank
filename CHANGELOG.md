@@ -5,11 +5,11 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.3] - 2026-11-11
+## [1.0.3] - 2026-11-12
 
 ### Fixed
 
-- A deposited order is reported as paid only when the gateway states a positive amount in a currency the plugin offers. Otherwise the payment stays pending and a warning is logged, so the host never settles an invoice on an amount or currency it cannot check.
+- A deposited order is reported as paid only when the gateway reports a deposited amount above zero (`paymentAmountInfo.depositedAmount`, never the registered order amount) in a currency the plugin offers. Otherwise the payment stays pending and a warning is logged, so the host never settles an invoice on an amount or currency it cannot check.
 
 ## [1.0.2] - 2026-11-11
 

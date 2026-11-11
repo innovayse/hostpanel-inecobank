@@ -53,13 +53,14 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
 
     /// <summary>Builds a gateway wired to the stub gateway.</summary>
     /// <param name="configOverrides">Settings that replace or add to the defaults.</param>
+    /// <param name="log">The logger that keeps the lines of the gateway; a logger that drops them when null.</param>
     /// <returns>The gateway under test.</returns>
     private InecobankPaymentGateway CreateGateway(
-        Dictionary<string, string?>? configOverrides = null)
+        Dictionary<string, string?>? configOverrides = null, CapturingLogger? log = null)
     {
         return new InecobankPaymentGateway(
             BuildConfig(configOverrides),
-            NullLogger<InecobankPaymentGateway>.Instance,
+            log is null ? NullLogger<InecobankPaymentGateway>.Instance : new TypedLogger(log),
             CreateHttpClient());
     }
 
@@ -136,7 +137,7 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     public async Task GetStatusAsync_MapsOrderStatus(int orderStatus, GatewayPaymentState expected)
     {
         var gateway = CreateGateway();
-        _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}},"authRefNum":"ref-1","amount":120000,"currency":"051"}""");
+        _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}},"authRefNum":"ref-1","amount":120000,"currency":"051","paymentAmountInfo":{"depositedAmount":120000}}""");
 
         var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
 
@@ -212,18 +213,25 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         ex.Message.Should().NotContain("Access denied");
     }
 
-    /// <summary>A deposited order without a positive amount or a currency the plugin offers is held as pending, never paid.</summary>
+    /// <summary>
+    /// A deposited order is paid only on <c>paymentAmountInfo.depositedAmount</c> above zero and a three-digit currency the
+    /// plugin offers. A registered order amount alone, a zero or negative deposit, a missing or other currency is held as
+    /// pending with a warning, never paid.
+    /// </summary>
     /// <param name="body">The status answer of the gateway.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"051"}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":0,"currency":"051"}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":-100,"currency":"051"}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000,"currency":"999"}""")]
-    public async Task GetStatusAsync_DepositedWithoutAPositiveAmountOrAKnownCurrency_IsPending(string body)
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000,"currency":"051"}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000,"currency":"051","paymentAmountInfo":{"depositedAmount":0}}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"051","paymentAmountInfo":{"depositedAmount":-100}}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","paymentAmountInfo":{"depositedAmount":120000}}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"999","paymentAmountInfo":{"depositedAmount":120000}}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"51","paymentAmountInfo":{"depositedAmount":120000}}""")]
+    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"AMD","paymentAmountInfo":{"depositedAmount":120000}}""")]
+    public async Task GetStatusAsync_DepositedWithoutADepositedAmountOrAKnownCurrency_IsPending(string body)
     {
-        var gateway = CreateGateway();
+        var log = new CapturingLogger();
+        var gateway = CreateGateway(log: log);
         _http.Enqueue(body);
 
         var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
@@ -232,6 +240,24 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         status.TransactionId.Should().BeNull();
         status.AmountMinor.Should().BeNull();
         status.Currency.Should().BeNull();
+        log.Messages.Should().ContainSingle(message => message.Contains("held as pending"));
+    }
+
+    /// <summary>The paid amount is the deposited one, even when the registered order amount is different, and no warning is logged.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_DepositedReportsTheDepositedAmountAndLogsNoWarning()
+    {
+        var log = new CapturingLogger();
+        var gateway = CreateGateway(log: log);
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":150000,"currency":"051","paymentAmountInfo":{"depositedAmount":120000}}""");
+
+        var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
+
+        status.State.Should().Be(GatewayPaymentState.Paid);
+        status.AmountMinor.Should().Be(120000);
+        status.Currency.Should().Be("051");
+        log.Messages.Should().NotContain(message => message.Contains("held as pending"));
     }
 
     /// <summary>Get status async, paid without auth ref num, falls back to gateway order id.</summary>
@@ -239,7 +265,7 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     public async Task GetStatusAsync_PaidWithoutAuthRefNum_FallsBackToGatewayOrderId()
     {
         var gateway = CreateGateway();
-        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":120000,"currency":"051"}""");
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":120000,"currency":"051","paymentAmountInfo":{"depositedAmount":120000}}""");
 
         var status = await gateway.GetStatusAsync("gw-9", CancellationToken.None);
 

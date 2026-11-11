@@ -39,7 +39,12 @@ The plugin id (`inecobank`) and these keys are the ones installations already us
 
 ## Status mapping
 
-`orderStatus` 2 (deposited) is paid, but only when the bank states a positive `amount` and a `currency` the plugin offers; otherwise it stays pending with a warning. 6 (authorization declined) is declined, and so is an order id the bank does not know. 0, 1 and 5 are pending. 3 (authorization reversed) and 4 (refunded) are pending too, not declined: the SDK has no refunded state, and declined would tell the host the session is dead so another may open against money that was taken and returned. Pending keeps the host waiting and credits nothing, so an operator settles it.
+`orderStatus` 2 (deposited) is paid, but only when the bank reports `paymentAmountInfo.depositedAmount` above zero and a `currency` the plugin offers; otherwise it stays pending with a warning. The registered order `amount` is never used as the paid amount, it is what was asked for and not what the bank took (the same rule as the Arca plugin). The currency is read as the three-digit ISO 4217 numeric code exactly as the `currency` setting lists it (`051`, `840`, `978` or `643`); a short or alphabetic form such as `51` or `AMD` is not accepted and the order stays pending. 6 (authorization declined) is declined, and so is an order id the bank does not know. 0, 1 and 5 are pending. 3 (authorization reversed) and 4 (refunded) are pending too, not declined: the SDK has no refunded state, and declined would tell the host the session is dead so another may open against money that was taken and returned. Pending keeps the host waiting and credits nothing, so an operator settles it.
+
+## Assumptions to verify in the sandbox
+
+1. The `getOrderStatusExtended.do` answer is read for `orderStatus`, `currency`, `authRefNum` and the `paymentAmountInfo` block (`depositedAmount`, `refundedAmount`). The answer is assumed to name no order id the plugin could compare, it is the gateway's reply to the order id the host posted, so the transaction id is the bank reference, else that same order id. Confirm this and the member names against a real answer.
+2. The `currency` member of the answer is assumed to be the numeric code. Confirm with a deposited test order.
 
 ## Refunds and cancelling
 

@@ -144,7 +144,8 @@ internal sealed class InecobankApiClient : IInecobankApi
             AuthRefNum: GetString(doc, "authRefNum"),
             Amount: GetLenientLong(root, "amount"),
             Currency: GetLenientString(root, "currency"),
-            RefundedAmount: ReadRefundedAmount(root));
+            DepositedAmount: ReadPaymentAmountInfo(root, "depositedAmount"),
+            RefundedAmount: ReadPaymentAmountInfo(root, "refundedAmount"));
     }
 
     /// <summary>Refunds a deposited order, fully or partially.</summary>
@@ -288,12 +289,13 @@ internal sealed class InecobankApiClient : IInecobankApi
         }
     }
 
-    /// <summary>Reads the refunded total the extended status reports under <c>paymentAmountInfo</c>.</summary>
+    /// <summary>Reads one amount of the <c>paymentAmountInfo</c> block the extended status reports.</summary>
     /// <param name="root">The root of the status response.</param>
-    /// <returns>The refunded amount in minor units, or null when the block or the field is absent.</returns>
-    private static long? ReadRefundedAmount(JsonElement root) =>
+    /// <param name="member">The member of the block, for example <c>depositedAmount</c> or <c>refundedAmount</c>.</param>
+    /// <returns>The amount in minor units, or null when the block or the member is absent.</returns>
+    private static long? ReadPaymentAmountInfo(JsonElement root, string member) =>
         root.TryGetProperty("paymentAmountInfo", out var info) && info.ValueKind == JsonValueKind.Object
-            ? GetLenientLong(info, "refundedAmount")
+            ? GetLenientLong(info, member)
             : null;
 
     /// <summary>
