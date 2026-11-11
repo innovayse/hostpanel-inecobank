@@ -15,6 +15,10 @@ namespace Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 /// Total already refunded for the order in minor units (<c>paymentAmountInfo.refundedAmount</c>); null when the
 /// gateway does not report it.
 /// </param>
+/// <param name="RefundedAmountUnreadable">
+/// True when <c>paymentAmountInfo.refundedAmount</c> is present but is not a whole number of minor units, as opposed to
+/// absent (which can mean nothing was refunded). A refund is never decided on an unreadable total.
+/// </param>
 internal sealed record InecobankOrderStatus(
     int ErrorCode,
     int? OrderStatus,
@@ -23,4 +27,5 @@ internal sealed record InecobankOrderStatus(
     long? Amount,
     string? Currency,
     long? DepositedAmount = null,
-    long? RefundedAmount = null);
+    long? RefundedAmount = null,
+    bool RefundedAmountUnreadable = false);

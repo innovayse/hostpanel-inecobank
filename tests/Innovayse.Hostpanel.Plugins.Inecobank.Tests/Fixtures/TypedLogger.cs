@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.Inecobank.Tests.Fixtures;
 
 /// <summary>Presents a <see cref="CapturingLogger"/> as the typed logger the gateway asks for, so its lines land in one list.</summary>
-public sealed class TypedLogger : ILogger<InecobankPaymentGateway>
+internal sealed class TypedLogger : ILogger<InecobankPaymentGateway>
 {
     /// <summary>The logger every call is forwarded to.</summary>
     private readonly CapturingLogger _inner;

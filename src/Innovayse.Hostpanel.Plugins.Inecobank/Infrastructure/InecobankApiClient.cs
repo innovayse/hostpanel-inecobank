@@ -28,7 +28,7 @@ internal sealed class InecobankApiClient : IInecobankApi
     /// errorCode tables are all non-negative (0 = success), so a negative sentinel can never
     /// collide with a real gateway code, no matter which one the bank adds next.
     /// </summary>
-    private const int TransportErrorCode = -1;
+    private const int TransportErrorCode = InecobankApiException.TransportFailure;
 
     /// <summary>
     /// Synthetic <see cref="InecobankApiException.ErrorCode"/> for a gateway that answered
@@ -145,7 +145,8 @@ internal sealed class InecobankApiClient : IInecobankApi
             Amount: GetLenientLong(root, "amount"),
             Currency: GetLenientString(root, "currency"),
             DepositedAmount: ReadPaymentAmountInfo(root, "depositedAmount"),
-            RefundedAmount: ReadPaymentAmountInfo(root, "refundedAmount"));
+            RefundedAmount: ReadPaymentAmountInfo(root, "refundedAmount"),
+            RefundedAmountUnreadable: IsPaymentAmountInfoUnreadable(root, "refundedAmount"));
     }
 
     /// <summary>Refunds a deposited order, fully or partially.</summary>
@@ -297,6 +298,17 @@ internal sealed class InecobankApiClient : IInecobankApi
         root.TryGetProperty("paymentAmountInfo", out var info) && info.ValueKind == JsonValueKind.Object
             ? GetLenientLong(info, member)
             : null;
+
+    /// <summary>Tells whether a member of the <c>paymentAmountInfo</c> block is present with a value that is not a whole number.</summary>
+    /// <param name="root">The root of the status response.</param>
+    /// <param name="member">The member of the block.</param>
+    /// <returns>True when the member is there (and not JSON null) but cannot be read; false when it is absent or readable.</returns>
+    private static bool IsPaymentAmountInfoUnreadable(JsonElement root, string member) =>
+        root.TryGetProperty("paymentAmountInfo", out var info)
+        && info.ValueKind == JsonValueKind.Object
+        && info.TryGetProperty(member, out var value)
+        && value.ValueKind != JsonValueKind.Null
+        && GetLenientLong(info, member) is null;
 
     /// <summary>
     /// Reads the error code out of a gateway response, whichever of the two names it used.

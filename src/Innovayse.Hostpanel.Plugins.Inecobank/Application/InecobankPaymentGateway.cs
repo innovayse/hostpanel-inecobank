@@ -232,7 +232,10 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     /// <param name="refundId">The host's refund id, for the log; null on the overload that has none.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The gateway order id.</returns>
-    /// <exception cref="InecobankApiException">The status or the refund call was refused or failed.</exception>
+    /// <exception cref="OverflowException">The earlier refunds plus the amount do not fit a <see cref="long"/>; nothing is sent.</exception>
+    /// <exception cref="InecobankApiException">
+    /// The status or the refund call was refused or failed, or the refunded total is present but not a whole number.
+    /// </exception>
     private async Task<string> RefundOnceAsync(string gatewayOrderId, long amountMinor, long alreadyRefundedMinor, string? refundId, CancellationToken ct)
     {
         var client = CreateClient();
@@ -248,12 +251,21 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
                 status.ErrorCode, $"{InecobankEndpoints.GetOrderStatusExtended}: gateway error {status.ErrorCode}.");
         }
 
+        // An absent total may mean nothing was refunded, but one that is present and unreadable cannot be compared with the
+        // refund: it might have landed already, so nothing is sent.
+        if (status.RefundedAmountUnreadable)
+        {
+            throw new InecobankApiException(
+                InecobankApiException.TransportFailure,
+                $"{InecobankEndpoints.GetOrderStatusExtended}: the refunded total is not a whole number.");
+        }
+
         // A fully refunded order may report only orderStatus 4 and no paymentAmountInfo: then the whole order amount is back.
         var refunded = status.RefundedAmount
             ?? ((InecobankOrderStatusCode?)status.OrderStatus == InecobankOrderStatusCode.Refunded ? status.Amount : null)
             ?? 0;
         // The bank reports a total, not a per-refund record: reaching the earlier total plus this amount means this refund landed.
-        if (refunded >= alreadyRefundedMinor + amountMinor)
+        if (refunded >= checked(alreadyRefundedMinor + amountMinor))
         {
             _logger.LogInformation(
                 "Inecobank refund {RefundId} for gateway order {GatewayOrderId} skipped: {RefundedMinor} refunded covers {AlreadyRefundedMinor} before plus {AmountMinor}",

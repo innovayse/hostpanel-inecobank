@@ -305,6 +305,39 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         _http.Requests[1].Body.Should().Contain("orderId=gw-3").And.Contain("amount=5000");
     }
 
+    /// <summary>A refunded total that is present but not a whole number cannot be compared: the call throws and no refund is sent.</summary>
+    /// <param name="refunded">The JSON text of the refundedAmount value.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("\"abc\"")]
+    [InlineData("10.5")]
+    [InlineData("true")]
+    public async Task RefundAsync_WithAnUnreadableRefundedTotal_ThrowsAndSendsNothingAsync(string refunded)
+    {
+        var gateway = CreateGateway();
+        _http.Enqueue("{\"errorCode\":0,\"orderStatus\":2,\"paymentAmountInfo\":{\"depositedAmount\":5000,\"refundedAmount\":" + refunded + "}}");
+
+        var act = () => gateway.RefundAsync(new RefundInstruction("gw-3", 3000, "refund-1", 0), CancellationToken.None);
+
+        var ex = (await act.Should().ThrowAsync<InecobankApiException>()).Which;
+        ex.ErrorCode.Should().Be(InecobankApiException.TransportFailure);
+        _http.Requests.Select(call => call.PathAndQuery).Should().Equal("/payment/rest/getOrderStatusExtended.do");
+    }
+
+    /// <summary>A refund total that overflows when added to the amount throws before anything is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_WhenTheSumOverflows_ThrowsAndSendsNothingAsync()
+    {
+        var gateway = CreateGateway();
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":0}}""");
+
+        var act = () => gateway.RefundAsync(new RefundInstruction("gw-3", 3000, "refund-1", long.MaxValue), CancellationToken.None);
+
+        await act.Should().ThrowAsync<OverflowException>();
+        _http.Requests.Should().ContainSingle();
+    }
+
     /// <summary>A repeat of a refund the bank already applied is skipped and answers the same reference, so the money moves once.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

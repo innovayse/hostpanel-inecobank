@@ -9,6 +9,9 @@ namespace Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 /// </summary>
 public sealed class InecobankApiException : Exception
 {
+    /// <summary>The negative code of a failure detected on this side of the HTTP call, for example an answer that cannot be read.</summary>
+    public const int TransportFailure = -1;
+
     /// <summary>Initializes the exception with the gateway error code and message.</summary>
     /// <param name="errorCode">The gateway errorCode field.</param>
     /// <param name="message">The gateway errorMessage, or a generic fallback.</param>

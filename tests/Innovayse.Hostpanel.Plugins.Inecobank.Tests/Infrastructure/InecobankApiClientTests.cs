@@ -163,6 +163,31 @@ public class InecobankApiClientTests : IAsyncLifetime
         (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).DepositedAmount.Should().BeNull();
     }
 
+    /// <summary>A refunded total that is there but not a whole number is flagged unreadable, while an absent or null one is not.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderStatusAsync_FlagsAPresentButUnreadableRefundedAmountAsync()
+    {
+        var client = CreateClient();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":"abc"}}""");
+        var text = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        text.RefundedAmountUnreadable.Should().BeTrue();
+        text.RefundedAmount.Should().BeNull();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":10.5}}""");
+        (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).RefundedAmountUnreadable.Should().BeTrue();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":null}}""");
+        (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).RefundedAmountUnreadable.Should().BeFalse();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"depositedAmount":5}}""");
+        (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).RefundedAmountUnreadable.Should().BeFalse();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":"2500"}}""");
+        (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).RefundedAmountUnreadable.Should().BeFalse();
+    }
+
     /// <summary>Reverse async, sends the order id to reverse.do and throws on a non-zero error code.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
