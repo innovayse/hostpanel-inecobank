@@ -3,7 +3,16 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows semantic versioning.
 
-## [Unreleased]
+## [1.0.4] - 2026-11-12
+
+### Changed
+
+- Built against `Hostpanel.Sdk` 3.7.0.
+- Every call to the gateway goes through the SDK's `PluginHttp`: it runs under a 30 second deadline, reads the response bounded to 1 MiB (it was read with no limit), and checks that the answer came from the host the request was sent to. A refused or dropped connection, a timeout, an oversized response and an answer from another host are all reported as a transport failure, mapped in one place. The hand written connection fault wrapping is removed; the failures of the resilience pipeline are still wrapped.
+
+### Tests
+
+- `PluginHttpContract.AssertRedirectIsNotFollowedAsync` runs against the client the host gives a plugin. Tests for an oversized response and for a dropped connection are added.
 
 ## [1.0.3] - 2026-11-12
 

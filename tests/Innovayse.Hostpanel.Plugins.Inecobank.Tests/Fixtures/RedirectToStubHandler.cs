@@ -27,10 +27,17 @@ public sealed class RedirectToStubHandler : DelegatingHandler
     public IReadOnlyList<Uri> RequestedUris => _requestedUris;
 
     /// <inheritdoc/>
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        _requestedUris.Add(request.RequestUri!);
-        request.RequestUri = new Uri(_target, request.RequestUri!.PathAndQuery.TrimStart('/'));
-        return base.SendAsync(request, cancellationToken);
+        var original = request.RequestUri!;
+        _requestedUris.Add(original);
+        request.RequestUri = new Uri(_target, original.PathAndQuery.TrimStart('/'));
+        var response = await base.SendAsync(request, cancellationToken);
+
+        // The answer reports the request it belongs to, and the client checks that against the address it aimed at,
+        // so the request goes back to that address once the stub has answered.
+        request.RequestUri = original;
+        return response;
     }
 }

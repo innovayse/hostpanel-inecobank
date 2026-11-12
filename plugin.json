@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "inecobank",
   "name": "Inecobank",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "author": "Innovayse",
   "description": "Card payments via Inecobank's hosted payment page (Armenian Card gateway).",
   "type": "Payment",

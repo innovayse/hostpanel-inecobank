@@ -64,7 +64,9 @@ public class InecobankLiveResponseShapeTests : IAsyncLifetime
             })
             .Build();
 
-        return new InecobankPaymentGateway(config, NullLogger<InecobankPaymentGateway>.Instance, CreateHttpClient());
+        return new InecobankPaymentGateway(config, NullLogger<InecobankPaymentGateway>.Instance,
+            CreateHttpClient(),
+            TimeProvider.System);
     }
 
     /// <summary>
