@@ -144,6 +144,60 @@ public class InecobankApiClientTests : IAsyncLifetime
         (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).RefundedAmount.Should().BeNull();
     }
 
+    /// <summary>
+    /// The deposited total is read from <c>paymentAmountInfo</c>, as a number or a numeric string, and is null when
+    /// absent.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderStatusAsync_ReadsDepositedAmountFromPaymentAmountInfoAsync()
+    {
+        var client = CreateClient();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":900,"paymentAmountInfo":{"depositedAmount":1500}}""");
+        var number = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        number.DepositedAmount.Should().Be(1500);
+        number.Amount.Should().Be(900);
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"depositedAmount":"2500"}}""");
+        (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).DepositedAmount.Should().Be(2500);
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":900}""");
+        (await client.GetOrderStatusAsync("order-9", null, CancellationToken.None)).DepositedAmount.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A refunded total that is there but not a whole number is flagged unreadable, while an absent or null one is
+    /// not.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderStatusAsync_FlagsAPresentButUnreadableRefundedAmountAsync()
+    {
+        var client = CreateClient();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":"abc"}}""");
+        var text = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        text.RefundedAmountUnreadable.Should().BeTrue();
+        text.RefundedAmount.Should().BeNull();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":10.5}}""");
+        var fraction = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        fraction.RefundedAmountUnreadable.Should().BeTrue();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":null}}""");
+        var nullTotal = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        nullTotal.RefundedAmountUnreadable.Should().BeFalse();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"depositedAmount":5}}""");
+        var absent = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        absent.RefundedAmountUnreadable.Should().BeFalse();
+
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":"2500"}}""");
+        var numeric = await client.GetOrderStatusAsync("order-9", null, CancellationToken.None);
+        numeric.RefundedAmountUnreadable.Should().BeFalse();
+    }
+
     /// <summary>Reverse async, sends the order id to reverse.do and throws on a non-zero error code.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
