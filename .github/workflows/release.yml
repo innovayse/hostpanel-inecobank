@@ -67,7 +67,7 @@ jobs:
     name: Look for an existing release
     # A tag push only. It has no secrets: a re-run of a tag whose release exists must not build or sign again.
     if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PLUGIN_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       release_exists: ${{ steps.release.outputs.exists }}
@@ -90,7 +90,7 @@ jobs:
     name: Build, test and stage
     needs: plan
     if: ${{ needs.plan.outputs.release_exists != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PLUGIN_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -167,7 +167,7 @@ jobs:
   sign:
     name: Sign and publish
     needs: package
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PLUGIN_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 30
     environment: release
     permissions:
@@ -288,7 +288,7 @@ jobs:
     # After the GitHub release, so a failed upload never loses the release. It runs after a successful sign job, after
     # a plan that found the release already there (sign is then skipped), and alone on a manual run.
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (needs.plan.result == 'success' && (needs.sign.result == 'success' || needs.plan.outputs.release_exists == 'true'))) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PLUGIN_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     environment: release
     permissions:
