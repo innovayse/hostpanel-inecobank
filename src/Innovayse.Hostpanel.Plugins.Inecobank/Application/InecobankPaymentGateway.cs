@@ -47,7 +47,10 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     /// <summary>The payment page language used when neither the instruction nor the settings name one: Armenian.</summary>
     private const string DefaultLanguage = "hy";
 
-    /// <summary>The reason logged when the gateway states no currency this plugin offers as a three-digit numeric code.</summary>
+    /// <summary>
+    /// The reason logged when the gateway states no currency this plugin offers as a
+    /// three-digit numeric code.
+    /// </summary>
     private const string CurrencyUnknown = "the deposited currency is missing or unknown";
 
     /// <summary>The reason logged when the gateway reports no deposited amount above zero.</summary>
@@ -232,7 +235,9 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     /// <param name="refundId">The host's refund id, for the log; null on the overload that has none.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The gateway order id.</returns>
-    /// <exception cref="OverflowException">The earlier refunds plus the amount do not fit a <see cref="long"/>; nothing is sent.</exception>
+    /// <exception cref="OverflowException">
+    /// The earlier refunds plus the amount do not fit a <see cref="long"/>; nothing is sent.
+    /// </exception>
     /// <exception cref="InecobankApiException">
     /// The status or the refund call was refused or failed, or the refunded total is present but not a whole number.
     /// </exception>
@@ -251,8 +256,8 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
                 status.ErrorCode, $"{InecobankEndpoints.GetOrderStatusExtended}: gateway error {status.ErrorCode}.");
         }
 
-        // An absent total may mean nothing was refunded, but one that is present and unreadable cannot be compared with the
-        // refund: it might have landed already, so nothing is sent.
+        // An absent total may mean nothing was refunded, but one that is present and unreadable cannot be compared
+        // with the refund: it might have landed already, so nothing is sent.
         if (status.RefundedAmountUnreadable)
         {
             throw new InecobankApiException(
@@ -284,13 +289,16 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
 
     /// <summary>
     /// Maps a deposited order to paid, but only when the gateway states what it captured: a deposited amount above zero
-    /// (<c>paymentAmountInfo.depositedAmount</c>, never the registered order amount) and a currency this plugin offers. The
-    /// host skips its amount and currency check for a value that is missing, so a gap here would settle an invoice for any
-    /// sum. Anything less is pending with a warning, which credits nothing and keeps the payment open for an operator.
+    /// (<c>paymentAmountInfo.depositedAmount</c>, never the registered order amount) and a currency this plugin
+    /// offers. The host skips its amount and currency check for a value that is missing, so a gap here would settle
+    /// an invoice for any sum. Anything less is pending with a warning, which credits nothing and keeps the payment
+    /// open for an operator.
     /// </summary>
     /// <param name="status">The order status of a deposited order.</param>
     /// <param name="raw">The raw status text to report.</param>
-    /// <param name="gatewayOrderId">The gateway order id the host asked about; the transaction id when the bank gives no reference.</param>
+    /// <param name="gatewayOrderId">
+    /// The gateway order id the host asked about; the transaction id when the bank gives no reference.
+    /// </param>
     /// <returns>The paid status, or a pending one when something the host must check is missing.</returns>
     private GatewayPaymentStatus MapPaidStatus(InecobankOrderStatus status, string raw, string gatewayOrderId)
     {
@@ -305,7 +313,11 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
         }
 
         return new GatewayPaymentStatus(
-            GatewayPaymentState.Paid, status.AuthRefNum ?? gatewayOrderId, raw, status.DepositedAmount, status.Currency);
+            GatewayPaymentState.Paid,
+            status.AuthRefNum ?? gatewayOrderId,
+            raw,
+            status.DepositedAmount,
+            status.Currency);
     }
 
     /// <summary>Answers pending for a deposited order that cannot be reported as paid, and logs why.</summary>
@@ -315,7 +327,8 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     /// <returns>The pending status.</returns>
     private GatewayPaymentStatus Hold(string raw, string gatewayOrderId, string reason)
     {
-        _logger.LogWarning("Inecobank order {GatewayOrderId} is deposited but is held as pending: {Reason}", gatewayOrderId, reason);
+        _logger.LogWarning(
+            "Inecobank order {GatewayOrderId} is deposited but is held as pending: {Reason}", gatewayOrderId, reason);
         return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, raw);
     }
 

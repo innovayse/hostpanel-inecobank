@@ -137,7 +137,16 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     public async Task GetStatusAsync_MapsOrderStatus(int orderStatus, GatewayPaymentState expected)
     {
         var gateway = CreateGateway();
-        _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}},"authRefNum":"ref-1","amount":120000,"currency":"051","paymentAmountInfo":{"depositedAmount":120000}}""");
+        _http.Enqueue($$$"""
+            {
+              "errorCode":0,
+              "orderStatus":{{{orderStatus}}},
+              "authRefNum":"ref-1",
+              "amount":120000,
+              "currency":"051",
+              "paymentAmountInfo":{"depositedAmount":120000}
+            }
+            """);
 
         var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
 
@@ -214,20 +223,74 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A deposited order is paid only on <c>paymentAmountInfo.depositedAmount</c> above zero and a three-digit currency the
-    /// plugin offers. A registered order amount alone, a zero or negative deposit, a missing or other currency is held as
-    /// pending with a warning, never paid.
+    /// A deposited order is paid only on <c>paymentAmountInfo.depositedAmount</c> above zero and a three-digit
+    /// currency the plugin offers. A registered order amount alone, a zero or negative deposit, a missing or other
+    /// currency is held as pending with a warning, never paid.
     /// </summary>
     /// <param name="body">The status answer of the gateway.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000,"currency":"051"}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","amount":120000,"currency":"051","paymentAmountInfo":{"depositedAmount":0}}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"051","paymentAmountInfo":{"depositedAmount":-100}}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","paymentAmountInfo":{"depositedAmount":120000}}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"999","paymentAmountInfo":{"depositedAmount":120000}}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"51","paymentAmountInfo":{"depositedAmount":120000}}""")]
-    [InlineData("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1","currency":"AMD","paymentAmountInfo":{"depositedAmount":120000}}""")]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "amount":120000,"currency":"051"
+        }
+        """)]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "amount":120000,"currency":"051",
+          "paymentAmountInfo":{"depositedAmount":0}
+        }
+        """)]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "currency":"051",
+          "paymentAmountInfo":{"depositedAmount":-100}
+        }
+        """)]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "paymentAmountInfo":{"depositedAmount":120000}
+        }
+        """)]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "currency":"999",
+          "paymentAmountInfo":{"depositedAmount":120000}
+        }
+        """)]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "currency":"51",
+          "paymentAmountInfo":{"depositedAmount":120000}
+        }
+        """)]
+    [InlineData("""
+        {
+          "errorCode":0,
+          "orderStatus":2,
+          "authRefNum":"ref-1",
+          "currency":"AMD",
+          "paymentAmountInfo":{"depositedAmount":120000}
+        }
+        """)]
     public async Task GetStatusAsync_DepositedWithoutADepositedAmountOrAKnownCurrency_IsPending(string body)
     {
         var log = new CapturingLogger();
@@ -243,14 +306,25 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         log.Messages.Should().ContainSingle(message => message.Contains("held as pending"));
     }
 
-    /// <summary>The paid amount is the deposited one, even when the registered order amount is different, and no warning is logged.</summary>
+    /// <summary>
+    /// The paid amount is the deposited one, even when the registered order amount is different, and no warning is
+    /// logged.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task GetStatusAsync_DepositedReportsTheDepositedAmountAndLogsNoWarning()
     {
         var log = new CapturingLogger();
         var gateway = CreateGateway(log: log);
-        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":150000,"currency":"051","paymentAmountInfo":{"depositedAmount":120000}}""");
+        _http.Enqueue("""
+            {
+              "errorCode":0,
+              "orderStatus":2,
+              "amount":150000,
+              "currency":"051",
+              "paymentAmountInfo":{"depositedAmount":120000}
+            }
+            """);
 
         var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
 
@@ -265,7 +339,15 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     public async Task GetStatusAsync_PaidWithoutAuthRefNum_FallsBackToGatewayOrderId()
     {
         var gateway = CreateGateway();
-        _http.Enqueue("""{"errorCode":0,"orderStatus":2,"amount":120000,"currency":"051","paymentAmountInfo":{"depositedAmount":120000}}""");
+        _http.Enqueue("""
+            {
+              "errorCode":0,
+              "orderStatus":2,
+              "amount":120000,
+              "currency":"051",
+              "paymentAmountInfo":{"depositedAmount":120000}
+            }
+            """);
 
         var status = await gateway.GetStatusAsync("gw-9", CancellationToken.None);
 
@@ -305,7 +387,10 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         _http.Requests[1].Body.Should().Contain("orderId=gw-3").And.Contain("amount=5000");
     }
 
-    /// <summary>A refunded total that is present but not a whole number cannot be compared: the call throws and no refund is sent.</summary>
+    /// <summary>
+    /// A refunded total that is present but not a whole number cannot be compared: the call throws and no refund is
+    /// sent.
+    /// </summary>
     /// <param name="refunded">The JSON text of the refundedAmount value.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
@@ -315,7 +400,13 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     public async Task RefundAsync_WithAnUnreadableRefundedTotal_ThrowsAndSendsNothingAsync(string refunded)
     {
         var gateway = CreateGateway();
-        _http.Enqueue("{\"errorCode\":0,\"orderStatus\":2,\"paymentAmountInfo\":{\"depositedAmount\":5000,\"refundedAmount\":" + refunded + "}}");
+        _http.Enqueue($$$"""
+            {
+              "errorCode":0,
+              "orderStatus":2,
+              "paymentAmountInfo":{"depositedAmount":5000,"refundedAmount":{{{refunded}}}}
+            }
+            """);
 
         var act = () => gateway.RefundAsync(new RefundInstruction("gw-3", 3000, "refund-1", 0), CancellationToken.None);
 
@@ -332,7 +423,8 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         var gateway = CreateGateway();
         _http.Enqueue("""{"errorCode":0,"orderStatus":2,"paymentAmountInfo":{"refundedAmount":0}}""");
 
-        var act = () => gateway.RefundAsync(new RefundInstruction("gw-3", 3000, "refund-1", long.MaxValue), CancellationToken.None);
+        var instruction = new RefundInstruction("gw-3", 3000, "refund-1", long.MaxValue);
+        var act = () => gateway.RefundAsync(instruction, CancellationToken.None);
 
         await act.Should().ThrowAsync<OverflowException>();
         _http.Requests.Should().ContainSingle();

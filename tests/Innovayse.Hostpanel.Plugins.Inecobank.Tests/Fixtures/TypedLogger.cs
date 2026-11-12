@@ -3,7 +3,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Inecobank.Tests.Fixtures;
 
-/// <summary>Presents a <see cref="CapturingLogger"/> as the typed logger the gateway asks for, so its lines land in one list.</summary>
+/// <summary>
+/// Presents a <see cref="CapturingLogger"/> as the typed logger the gateway asks for, so its lines land in one
+/// list.
+/// </summary>
 internal sealed class TypedLogger : ILogger<InecobankPaymentGateway>
 {
     /// <summary>The logger every call is forwarded to.</summary>
@@ -30,7 +33,12 @@ internal sealed class TypedLogger : ILogger<InecobankPaymentGateway>
     }
 
     /// <inheritdoc/>
-    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    public void Log<TState>(
+        LogLevel logLevel,
+        EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter)
     {
         _inner.Log(logLevel, eventId, state, exception, formatter);
     }

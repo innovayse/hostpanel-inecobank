@@ -292,17 +292,24 @@ internal sealed class InecobankApiClient : IInecobankApi
 
     /// <summary>Reads one amount of the <c>paymentAmountInfo</c> block the extended status reports.</summary>
     /// <param name="root">The root of the status response.</param>
-    /// <param name="member">The member of the block, for example <c>depositedAmount</c> or <c>refundedAmount</c>.</param>
+    /// <param name="member">
+    /// The member of the block, for example <c>depositedAmount</c> or <c>refundedAmount</c>.
+    /// </param>
     /// <returns>The amount in minor units, or null when the block or the member is absent.</returns>
     private static long? ReadPaymentAmountInfo(JsonElement root, string member) =>
         root.TryGetProperty("paymentAmountInfo", out var info) && info.ValueKind == JsonValueKind.Object
             ? GetLenientLong(info, member)
             : null;
 
-    /// <summary>Tells whether a member of the <c>paymentAmountInfo</c> block is present with a value that is not a whole number.</summary>
+    /// <summary>
+    /// Tells whether a member of the <c>paymentAmountInfo</c> block is present with a value that is not a whole
+    /// number.
+    /// </summary>
     /// <param name="root">The root of the status response.</param>
     /// <param name="member">The member of the block.</param>
-    /// <returns>True when the member is there (and not JSON null) but cannot be read; false when it is absent or readable.</returns>
+    /// <returns>
+    /// True when the member is there (and not JSON null) but cannot be read; false when it is absent or readable.
+    /// </returns>
     private static bool IsPaymentAmountInfoUnreadable(JsonElement root, string member) =>
         root.TryGetProperty("paymentAmountInfo", out var info)
         && info.ValueKind == JsonValueKind.Object
