@@ -1,6 +1,7 @@
 using System.Globalization;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Inecobank.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain.Enums;
@@ -68,6 +69,9 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     /// <summary>HTTP client used for all gateway API calls.</summary>
     private readonly HttpClient _http;
 
+    /// <summary>Shared HTTP helper that bounds the calls in time and size and checks the answering host.</summary>
+    private readonly PluginHttp _pluginHttp;
+
     /// <summary>Initializes the gateway; called by the plugin resolver via ActivatorUtilities.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
@@ -76,7 +80,7 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
         IConfiguration configuration,
         ILogger<InecobankPaymentGateway> logger,
         IHttpClientFactory httpClientFactory)
-        : this(configuration, logger, httpClientFactory.CreateClient(PluginId))
+        : this(configuration, logger, httpClientFactory.CreateClient(PluginId), TimeProvider.System)
     {
     }
 
@@ -88,14 +92,17 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="httpClient">HTTP client used for gateway calls.</param>
+    /// <param name="timeProvider">Clock that runs the deadline of every gateway call.</param>
     internal InecobankPaymentGateway(
         IConfiguration configuration,
         ILogger<InecobankPaymentGateway> logger,
-        HttpClient httpClient)
+        HttpClient httpClient,
+        TimeProvider timeProvider)
         : base(PluginId, configuration, logger)
     {
         _logger = logger;
         _http = httpClient;
+        _pluginHttp = new PluginHttp(timeProvider);
     }
 
     /// <inheritdoc/>
@@ -363,7 +370,8 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
                 $"without '{InecobankEndpoints.BasePath}'.");
         }
 
-        return new InecobankApiClient(_http, new InecobankClientOptions(baseUrl.Trim(), userName, password), _logger);
+        return new InecobankApiClient(
+            _http, _pluginHttp, new InecobankClientOptions(baseUrl.Trim(), userName, password), _logger);
     }
 
     /// <summary>Gets the configured ISO 4217 numeric currency code, defaulting to AMD.</summary>

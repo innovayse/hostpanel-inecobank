@@ -1,3 +1,5 @@
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Configuration;
@@ -84,6 +86,54 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
         thrown.ErrorCode.Should().BeNegative();
     }
 
+    /// <summary>
+    /// A dropped connection is a transport failure whose cause is the helper's fault, and the original message, which
+    /// can carry the address, is not repeated.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_WrapsADroppedConnectionWithoutItsMessageAsync()
+    {
+        var client = CreateClient(new HttpRequestException("connection reset by testpg.example.am"));
+
+        var thrown = await Assert.ThrowsAsync<InecobankApiException>(() =>
+            client.RefundAsync("gw-order-1", 500, CancellationToken.None));
+
+        thrown.ErrorCode.Should().BeNegative();
+        thrown.Message.Should().NotContain("testpg");
+        thrown.InnerException.Should().BeOfType<PluginHttpException>()
+            .Which.Fault.Should().Be(PluginHttpFault.Transport);
+    }
+
+    /// <summary>A response larger than the limit is refused as a transport failure, without reading it.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderStatusAsync_RefusesAnOversizedResponseAsync()
+    {
+        _http.Enqueue(new string('x', (1024 * 1024) + 1));
+        var client = new InecobankApiClient(
+            CreateHttpClient(), new PluginHttp(TimeProvider.System), Options, NullLogger.Instance);
+
+        var thrown = await Assert.ThrowsAsync<InecobankApiException>(() =>
+            client.GetOrderStatusAsync("gw-order-1", null, CancellationToken.None));
+
+        thrown.ErrorCode.Should().BeNegative();
+        thrown.InnerException.Should().BeOfType<PluginHttpException>()
+            .Which.Fault.Should().Be(PluginHttpFault.TooLarge);
+    }
+
+    /// <summary>
+    /// The client the host gives a plugin returns a redirect answer as it is: the contract the plugin relies on to
+    /// decide for itself whether an address a response names is acceptable.
+    /// </summary>
+    /// <returns>A task that completes when the contract check passed.</returns>
+    [Fact]
+    public Task HostClient_DoesNotFollowARedirectAsync()
+    {
+        return PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
+    }
+
     /// <summary>A cancellation the caller requested is not turned into a gateway failure.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -108,7 +158,8 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
     public async Task GetOrderStatusAsync_WrapsAJsonAnswerThatIsNotAnObjectAsync(string body)
     {
         _http.Enqueue(body);
-        var client = new InecobankApiClient(CreateHttpClient(), Options, NullLogger.Instance);
+        var client = new InecobankApiClient(
+            CreateHttpClient(), new PluginHttp(TimeProvider.System), Options, NullLogger.Instance);
 
         var act = () => client.GetOrderStatusAsync("gw-order-1", null, CancellationToken.None);
 
@@ -121,7 +172,8 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
     public async Task GetOrderStatusAsync_ReadsNumericStringsWithTheInvariantCultureAsync()
     {
         _http.Enqueue("""{"errorCode":"0","orderStatus":"2","amount":"120000","currency":"051"}""");
-        var client = new InecobankApiClient(CreateHttpClient(), Options, NullLogger.Instance);
+        var client = new InecobankApiClient(
+            CreateHttpClient(), new PluginHttp(TimeProvider.System), Options, NullLogger.Instance);
         var previous = System.Globalization.CultureInfo.CurrentCulture;
         try
         {
@@ -144,7 +196,8 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
     public async Task GetOrderStatusAsync_ReadsAnOutOfRangeNumberAsAbsentAsync()
     {
         _http.Enqueue("""{"errorCode":0,"orderStatus":99999999999}""");
-        var client = new InecobankApiClient(CreateHttpClient(), Options, NullLogger.Instance);
+        var client = new InecobankApiClient(
+            CreateHttpClient(), new PluginHttp(TimeProvider.System), Options, NullLogger.Instance);
 
         var status = await client.GetOrderStatusAsync("gw-order-1", null, CancellationToken.None);
 
@@ -156,5 +209,9 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
     /// <param name="failure">The exception the transport throws.</param>
     /// <returns>The client under test.</returns>
     private static InecobankApiClient CreateClient(Exception failure) =>
-        new(new HttpClient(new ThrowingHttpMessageHandler(failure)), Options, NullLogger.Instance);
+        new(
+            new HttpClient(new ThrowingHttpMessageHandler(failure)),
+            new PluginHttp(TimeProvider.System),
+            Options,
+            NullLogger.Instance);
 }

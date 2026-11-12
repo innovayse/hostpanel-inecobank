@@ -61,7 +61,8 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         return new InecobankPaymentGateway(
             BuildConfig(configOverrides),
             log is null ? NullLogger<InecobankPaymentGateway>.Instance : new TypedLogger(log),
-            CreateHttpClient());
+            CreateHttpClient(),
+            TimeProvider.System);
     }
 
     /// <summary>Create payment async, uses configured currency defaults.</summary>

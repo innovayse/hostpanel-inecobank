@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Inecobank.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Configuration;
@@ -40,11 +42,20 @@ internal sealed class InecobankApiClient : IInecobankApi
     /// </summary>
     private const int UnauthorizedErrorCode = -2;
 
+    /// <summary>The largest response read, in bytes; the gateway's answers are small JSON objects.</summary>
+    private const int MaxResponseBytes = 1024 * 1024;
+
+    /// <summary>The deadline for one call, from sending the request to the last byte of the answer.</summary>
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>Characters the gateway's request encoding cannot carry and must be stripped from descriptions.</summary>
     private static readonly char[] ForbiddenDescriptionChars = ['%', '+', '\r', '\n'];
 
     /// <summary>HTTP client used for all requests to the gateway REST API.</summary>
     private readonly HttpClient _http;
+
+    /// <summary>Sends the calls under a deadline, reads the answers bounded and checks where they came from.</summary>
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>Gateway base URL and merchant credentials.</summary>
     private readonly InecobankClientOptions _options;
@@ -54,11 +65,14 @@ internal sealed class InecobankApiClient : IInecobankApi
 
     /// <summary>Initializes the client.</summary>
     /// <param name="http">HTTP client used for all requests.</param>
+    /// <param name="pluginHttp">Sends the calls under a deadline and reads the answers bounded.</param>
     /// <param name="options">Gateway URL and merchant credentials.</param>
     /// <param name="logger">Structured logger; credentials are never logged.</param>
-    public InecobankApiClient(HttpClient http, InecobankClientOptions options, ILogger logger)
+    public InecobankApiClient(
+        HttpClient http, PluginHttp pluginHttp, InecobankClientOptions options, ILogger logger)
     {
         _http = http;
+        _pluginHttp = pluginHttp;
         _options = options;
         _logger = logger;
     }
@@ -203,6 +217,31 @@ internal sealed class InecobankApiClient : IInecobankApi
         return cleaned.Length <= MaxDescriptionLength ? cleaned : cleaned[..MaxDescriptionLength];
     }
 
+    /// <summary>Maps a failure of the shared HTTP helper to the plugin's own exception, in one place.</summary>
+    /// <param name="endpoint">The gateway endpoint name, included in the message for context.</param>
+    /// <param name="fault">The helper's exception.</param>
+    /// <returns>The exception to throw.</returns>
+    private InecobankApiException ToApiException(string endpoint, PluginHttpException fault)
+    {
+        if (fault.Fault == PluginHttpFault.UnexpectedHost)
+        {
+            _logger.LogWarning(
+                "Inecobank {Endpoint} was answered from another address; the answer is refused", endpoint);
+        }
+
+        var message = fault.Fault switch
+        {
+            PluginHttpFault.UnexpectedHost =>
+                $"{endpoint}: the answer came from another address than the request, which is refused for a call "
+                + "that carries credentials.",
+            PluginHttpFault.TooLarge => $"{endpoint}: the gateway response was larger than the limit.",
+            PluginHttpFault.TimedOut => $"{endpoint}: the request to the gateway timed out.",
+            PluginHttpFault.Transport => $"{endpoint}: request to the gateway failed.",
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault.Fault, "Unknown HTTP fault."),
+        };
+        return new InecobankApiException(TransportErrorCode, message, fault);
+    }
+
     /// <summary>Posts form-urlencoded fields to a gateway endpoint and parses the JSON response.</summary>
     /// <param name="endpoint">The gateway endpoint name (e.g. "register.do").</param>
     /// <param name="fields">The form fields to send.</param>
@@ -210,8 +249,8 @@ internal sealed class InecobankApiClient : IInecobankApi
     /// <returns>The parsed JSON response document. Caller owns disposal.</returns>
     /// <exception cref="InecobankApiException">
     /// Thrown with <see cref="TransportErrorCode"/> when the request fails outright, times out, is
-    /// rejected by the resilience pipeline (timeout or open circuit), the gateway answers with a
-    /// non-2xx status, or the response body is not valid JSON: wrapping the original exception as
+    /// rejected by the resilience pipeline (timeout or open circuit), the response is too large or comes from
+    /// another address, or the response body is not valid JSON: wrapping the original exception as
     /// <see cref="Exception.InnerException"/> so callers only ever need to catch this one type. A
     /// cancellation the caller requested through <paramref name="ct"/> is the one exception that
     /// still propagates unchanged.
@@ -219,14 +258,17 @@ internal sealed class InecobankApiClient : IInecobankApi
     private async Task<JsonDocument> PostAsync(
         string endpoint, Dictionary<string, string> fields, CancellationToken ct)
     {
-        var url = $"{_options.BaseUrl.TrimEnd('/')}{InecobankEndpoints.BasePath}/{endpoint}";
-        using var content = new FormUrlEncodedContent(fields);
+        var url = new Uri($"{_options.BaseUrl.TrimEnd('/')}{InecobankEndpoints.BasePath}/{endpoint}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new FormUrlEncodedContent(fields),
+        };
 
-        HttpResponseMessage? response = null;
         try
         {
-            response = await _http.PostAsync(url, content, ct);
-            var json = await response.Content.ReadAsStringAsync(ct);
+            using var response = await _pluginHttp.SendAsync(_http, request, RequestTimeout, ct);
+            PluginHttp.EnsureFinalHost(response, url);
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
 
             // Deliberately no EnsureSuccessStatusCode(). This gateway reports ordinary business
             // outcomes with a 500 and a JSON body that names the problem: asking it for an
@@ -243,7 +285,7 @@ internal sealed class InecobankApiClient : IInecobankApi
 
             try
             {
-                var document = JsonDocument.Parse(json);
+                var document = JsonDocument.Parse(bytes);
                 if (document.RootElement.ValueKind != JsonValueKind.Object)
                 {
                     // Every reader below calls TryGetProperty, which throws on anything but an object.
@@ -265,10 +307,9 @@ internal sealed class InecobankApiClient : IInecobankApi
                     ex);
             }
         }
-        catch (HttpRequestException ex)
+        catch (PluginHttpException ex)
         {
-            throw new InecobankApiException(
-                TransportErrorCode, $"{endpoint}: request to the gateway failed.", ex);
+            throw ToApiException(endpoint, ex);
         }
         catch (ExecutionRejectedException ex)
         {
@@ -276,17 +317,6 @@ internal sealed class InecobankApiClient : IInecobankApi
             // circuit is open after repeated failures. Neither says anything about the order.
             throw new InecobankApiException(
                 TransportErrorCode, $"{endpoint}: the gateway call was rejected (timeout or open circuit).", ex);
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            // The HTTP client's own timeout cancels the call without the caller asking. A
-            // cancellation the caller requested is left alone and propagates as such.
-            throw new InecobankApiException(
-                TransportErrorCode, $"{endpoint}: the request to the gateway timed out.", ex);
-        }
-        finally
-        {
-            response?.Dispose();
         }
     }
 

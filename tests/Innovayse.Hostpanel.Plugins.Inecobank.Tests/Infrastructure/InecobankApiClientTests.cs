@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Configuration;
@@ -40,7 +41,8 @@ public class InecobankApiClientTests : IAsyncLifetime
     /// <returns>The client under test; the stub gateway's responses and requests are controlled through the test's server.</returns>
     private InecobankApiClient CreateClient()
     {
-        return new InecobankApiClient(CreateHttpClient(), Options, NullLogger.Instance);
+        return new InecobankApiClient(
+            CreateHttpClient(), new PluginHttp(TimeProvider.System), Options, NullLogger.Instance);
     }
 
     /// <summary>Register order async, sends credentials amount and explicit currency.</summary>
@@ -298,7 +300,8 @@ public class InecobankApiClientTests : IAsyncLifetime
         var options = new InecobankClientOptions(
             "https://testpg.example.am", "very-secret-merchant-username", "very-secret-merchant-password");
         var logger = new CapturingLogger();
-        var client = new InecobankApiClient(CreateHttpClient(), options, logger);
+        var client = new InecobankApiClient(
+            CreateHttpClient(), new PluginHttp(TimeProvider.System), options, logger);
 
         _http.Enqueue("""{"orderId":"o1","formUrl":"https://testpg.example.am/pay"}""");
         await client.RegisterOrderAsync(
