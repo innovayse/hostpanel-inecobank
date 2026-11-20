@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "inecobank",
   "name": "Inecobank",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Card payments via Inecobank's hosted payment page (Armenian Card gateway).",
   "type": "Payment",
@@ -54,19 +54,24 @@
       "description": "setting.currency.help",
       "default": "051",
       "options": [
-        { "value": "051", "label": "AMD" },
-        { "value": "840", "label": "USD" },
-        { "value": "978", "label": "EUR" },
-        { "value": "643", "label": "RUB" }
+        { "value": "051", "label": "setting.currency.051" },
+        { "value": "840", "label": "setting.currency.840" },
+        { "value": "978", "label": "setting.currency.978" },
+        { "value": "643", "label": "setting.currency.643" }
       ]
     },
     {
       "key": "language",
       "label": "setting.language",
-      "type": "text",
+      "type": "select",
       "required": false,
       "description": "setting.language.help",
-      "placeholder": "hy"
+      "default": "hy",
+      "options": [
+        { "value": "hy", "label": "setting.language.hy" },
+        { "value": "ru", "label": "setting.language.ru" },
+        { "value": "en", "label": "setting.language.en" }
+      ]
     }
   ],
   "locales": {
@@ -80,7 +85,14 @@
       "setting.currency": "Currency",
       "setting.currency.help": "The currency invoices are charged in. Only currencies with two decimals are offered. Defaults to AMD.",
       "setting.language": "Payment page language",
-      "setting.language.help": "ISO 639-1 code. Defaults to hy."
+      "setting.language.help": "The language of the payment page when the payer's own language is not offered. Defaults to Armenian.",
+      "setting.language.hy": "Armenian",
+      "setting.language.ru": "Russian",
+      "setting.language.en": "English",
+      "setting.currency.051": "AMD, Armenian dram",
+      "setting.currency.840": "USD, US dollar",
+      "setting.currency.978": "EUR, euro",
+      "setting.currency.643": "RUB, Russian ruble"
     },
     "ru": {
       "setting.gatewayUrl": "Базовый URL шлюза",
@@ -92,7 +104,14 @@
       "setting.currency": "Валюта",
       "setting.currency.help": "Валюта, в которой выставляются счета. Доступны только валюты с двумя знаками после запятой. По умолчанию AMD.",
       "setting.language": "Язык страницы оплаты",
-      "setting.language.help": "Код ISO 639-1. По умолчанию hy."
+      "setting.language.help": "Язык страницы оплаты, когда языка плательщика нет среди доступных. По умолчанию армянский.",
+      "setting.language.hy": "Армянский",
+      "setting.language.ru": "Русский",
+      "setting.language.en": "Английский",
+      "setting.currency.051": "AMD, армянский драм",
+      "setting.currency.840": "USD, доллар США",
+      "setting.currency.978": "EUR, евро",
+      "setting.currency.643": "RUB, российский рубль"
     },
     "hy": {
       "setting.gatewayUrl": "Դարպասի բազային URL",
@@ -104,7 +123,14 @@
       "setting.currency": "Արժույթ",
       "setting.currency.help": "Արժույթը, որով դուրս են գրվում հաշիվները։ Առաջարկվում են միայն երկու տասնորդական նիշով արժույթները։ Լռելյայն՝ AMD։",
       "setting.language": "Վճարման էջի լեզու",
-      "setting.language.help": "ISO 639-1 կոդ։ Լռելյայն՝ hy։"
+      "setting.language.help": "Վճարման էջի լեզուն, երբ վճարողի լեզուն առաջարկվող լեզուների մեջ չէ։ Լռելյայն՝ հայերեն։",
+      "setting.language.hy": "Հայերեն",
+      "setting.language.ru": "Ռուսերեն",
+      "setting.language.en": "Անգլերեն",
+      "setting.currency.051": "AMD, հայկական դրամ",
+      "setting.currency.840": "USD, ԱՄՆ դոլար",
+      "setting.currency.978": "EUR, եվրո",
+      "setting.currency.643": "RUB, ռուսական ռուբլի"
     }
   }
 }

@@ -1,7 +1,8 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Inecobank.Application;
-using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
+using Innovayse.Hostpanel.Plugins.Inecobank.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Inecobank.Tests.Fixtures;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -219,7 +220,7 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         var act = () => gateway.GetStatusAsync("gw-1", CancellationToken.None);
 
         var ex = (await act.Should().ThrowAsync<InecobankApiException>()).Which;
-        ex.ErrorCode.Should().Be(5);
+        ex.GatewayCode.Should().Be(5);
         ex.Message.Should().NotContain("Access denied");
     }
 
@@ -412,7 +413,7 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         var act = () => gateway.RefundAsync(new RefundInstruction("gw-3", 3000, "refund-1", 0), CancellationToken.None);
 
         var ex = (await act.Should().ThrowAsync<InecobankApiException>()).Which;
-        ex.ErrorCode.Should().Be(InecobankApiException.TransportFailure);
+        ex.Kind.Should().Be(InecobankFailureKind.Transport);
         _http.Requests.Select(call => call.PathAndQuery).Should().Equal("/payment/rest/getOrderStatusExtended.do");
     }
 
@@ -514,7 +515,7 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
 
         var act = () => gateway.RefundAsync(new RefundInstruction("gw-3", 5000, "refund-1", 0), CancellationToken.None);
 
-        (await act.Should().ThrowAsync<InecobankApiException>()).Which.ErrorCode.Should().Be(2);
+        (await act.Should().ThrowAsync<InecobankApiException>()).Which.GatewayCode.Should().Be(2);
         _http.Requests.Should().ContainSingle();
     }
 
@@ -592,21 +593,46 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         _http.Requests.Should().ContainSingle();
     }
 
-    /// <summary>A reverse the bank refuses is not cancellable when the order is still not reversed.</summary>
+    /// <summary>
+    /// A reverse the bank refuses while the order is still open is rethrown with the gateway code and without the
+    /// gateway's text, because the cause is not known and an answer would hide it.
+    /// </summary>
+    /// <param name="orderStatus">The status of the order on the second read: registered, held or in 3-D Secure.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task CancelPaymentAsync_ReverseRefused_IsNotCancellableAsync()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task CancelPaymentAsync_ReverseRefusedAndOrderStillOpen_RethrowsTheRefusalAsync(int orderStatus)
     {
         var gateway = CreateGateway();
         _http.Enqueue("""{"errorCode":0,"orderStatus":0}""");
         _http.Enqueue("""{"errorCode":5,"errorMessage":"Access denied"}""");
+        _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}}}""");
+
+        var act = () => gateway.CancelPaymentAsync("gw-4", CancellationToken.None);
+
+        var ex = (await act.Should().ThrowAsync<InecobankApiException>()).Which;
+        ex.Kind.Should().Be(InecobankFailureKind.Gateway);
+        ex.GatewayCode.Should().Be(5);
+        ex.Message.Should().NotContain("Access denied");
+        _http.Requests.Select(call => call.PathAndQuery).Should().Equal(
+            "/payment/rest/getOrderStatusExtended.do", "/payment/rest/reverse.do", "/payment/rest/getOrderStatusExtended.do");
+    }
+
+    /// <summary>A reverse the bank refuses is not cancellable when the order was settled in the meantime.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelPaymentAsync_ReverseRefusedAndOrderNowDeposited_IsNotCancellableAsync()
+    {
+        var gateway = CreateGateway();
         _http.Enqueue("""{"errorCode":0,"orderStatus":0}""");
+        _http.Enqueue("""{"errorCode":5,"errorMessage":"Access denied"}""");
+        _http.Enqueue("""{"errorCode":0,"orderStatus":2}""");
 
         var result = await gateway.CancelPaymentAsync("gw-4", CancellationToken.None);
 
         result.Should().Be(new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null));
-        _http.Requests.Select(call => call.PathAndQuery).Should().Equal(
-            "/payment/rest/getOrderStatusExtended.do", "/payment/rest/reverse.do", "/payment/rest/getOrderStatusExtended.do");
     }
 
     /// <summary>A reverse the bank refuses because a concurrent reverse won is reported as already cancelled.</summary>
@@ -635,6 +661,194 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
 
         var act = () => gateway.CancelPaymentAsync("gw-4", CancellationToken.None);
 
-        (await act.Should().ThrowAsync<InecobankApiException>()).Which.ErrorCode.Should().BeNegative();
+        (await act.Should().ThrowAsync<InecobankApiException>()).Which.Kind.Should().NotBe(InecobankFailureKind.Gateway);
+    }
+
+    /// <summary>A return address that is not an absolute https address is refused before the gateway is called.</summary>
+    /// <param name="returnUrl">The refused return address.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("http://portal/r")]
+    [InlineData("/relative/path")]
+    [InlineData("https://user:pw@portal/r")]
+    [InlineData("")]
+    public async Task CreatePaymentAsync_RefusesAReturnAddressThatIsNotAbsoluteHttpsAsync(string returnUrl)
+    {
+        var gateway = CreateGateway();
+
+        var act = () => gateway.CreatePaymentAsync(
+            new PaymentInstruction("INV1-1", 100, returnUrl, null, null), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        _http.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>A null instruction is refused before the gateway is called.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_RefusesANullInstructionAsync()
+    {
+        var gateway = CreateGateway();
+
+        var act = () => gateway.CreatePaymentAsync(null!, CancellationToken.None);
+
+        await act.Should().ThrowAsync<ArgumentNullException>();
+        _http.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A gateway address that is an IP address, <c>localhost</c>, a single label name, or carries a path, a query or a
+    /// fragment is refused before any request, and the refusal never echoes the address.
+    /// </summary>
+    /// <param name="url">The saved gateway address.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("https://203.0.113.7")]
+    [InlineData("https://[2001:db8::1]")]
+    [InlineData("https://localhost")]
+    [InlineData("https://pg.localhost")]
+    [InlineData("https://pgbank")]
+    [InlineData("https://testpg.example.am/pay")]
+    [InlineData("https://testpg.example.am/?x=1")]
+    [InlineData("https://testpg.example.am/#frag")]
+    public async Task CreatePaymentAsync_RefusesAGatewayAddressThatIsNotAPublicOriginAsync(string url)
+    {
+        var gateway = CreateGateway(new() { ["integration:inecobank:gateway_url"] = url });
+
+        var act = () => gateway.CreatePaymentAsync(
+            new PaymentInstruction("INV1-1", 100, "https://portal/r", null, null), CancellationToken.None);
+
+        var ex = await act.Should().ThrowAsync<InvalidOperationException>();
+        ex.Which.Message.Should().NotContain("203.0.113.7").And.NotContain("localhost").And.NotContain("testpg");
+        _http.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>A gateway address that already carries the REST path gets the message that names the mistake.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_NamesTheRestPathWhenTheAddressCarriesItAsync()
+    {
+        var gateway = CreateGateway(new() { ["integration:inecobank:gateway_url"] = "https://testpg.example.am/payment/rest" });
+
+        var act = () => gateway.CreatePaymentAsync(
+            new PaymentInstruction("INV1-1", 100, "https://portal/r", null, null), CancellationToken.None);
+
+        var ex = await act.Should().ThrowAsync<InvalidOperationException>();
+        ex.Which.Message.Should().Contain("/payment/rest");
+        _http.Requests.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The payment page language is the payer's when the page offers it, else the saved one, else Armenian, and the
+    /// older Armenian code is read as Armenian.
+    /// </summary>
+    /// <param name="payerLanguage">The language of the payment instruction.</param>
+    /// <param name="savedLanguage">The saved language setting, or null for none.</param>
+    /// <param name="expected">The language sent to the gateway.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("ru", null, "ru")]
+    [InlineData("RU", "en", "ru")]
+    [InlineData(null, "en", "en")]
+    [InlineData("de", "en", "en")]
+    [InlineData("de", "xx", "hy")]
+    [InlineData(null, null, "hy")]
+    [InlineData("am", null, "hy")]
+    public async Task CreatePaymentAsync_MapsThePageLanguageAsync(string? payerLanguage, string? savedLanguage, string expected)
+    {
+        var overrides = new Dictionary<string, string?> { ["integration:inecobank:language"] = savedLanguage };
+        var gateway = CreateGateway(overrides);
+        _http.Enqueue("""{"orderId":"gw-1","formUrl":"https://testpg.example.am/pay?mdOrder=gw-1"}""");
+
+        await gateway.CreatePaymentAsync(
+            new PaymentInstruction("INV1-1", 100, "https://portal/r", null, payerLanguage), CancellationToken.None);
+
+        _http.Requests[0].Body.Should().Contain($"language={expected}");
+    }
+
+    /// <summary>A refusal of the status question is logged by its code alone: the gateway's text appears in no log line.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_WhenRefused_LogsTheCodeButNotTheGatewayTextAsync()
+    {
+        var log = new CapturingLogger();
+        var gateway = CreateGateway(log: log);
+        _http.Enqueue("""{"errorCode":5,"errorMessage":"Access denied secret-detail"}""");
+
+        var act = () => gateway.GetStatusAsync("gw-1", CancellationToken.None);
+
+        await act.Should().ThrowAsync<InecobankApiException>();
+        log.Messages.Should().Contain(message => message.Contains('5'));
+        log.Messages.Should().NotContain(message => message.Contains("secret-detail") || message.Contains("Access denied"));
+    }
+
+    /// <summary>The same holds for a refund whose status read is refused, and for a refused reversal.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAndReverse_WhenRefused_LogNoGatewayTextAsync()
+    {
+        var log = new CapturingLogger();
+        var gateway = CreateGateway(log: log);
+        _http.Enqueue("""{"errorCode":2,"errorMessage":"Wrong state secret-detail"}""");
+        _http.Enqueue("""{"errorCode":0,"orderStatus":0}""");
+        _http.Enqueue("""{"errorCode":7,"errorMessage":"System error secret-detail"}""");
+        _http.Enqueue("""{"errorCode":0,"orderStatus":3}""");
+
+        var refund = () => gateway.RefundAsync(new RefundInstruction("gw-1", 100, "refund-1", 0), CancellationToken.None);
+        await refund.Should().ThrowAsync<InecobankApiException>();
+        await gateway.CancelPaymentAsync("gw-1", CancellationToken.None);
+
+        log.Messages.Should().NotBeEmpty();
+        log.Messages.Should().NotContain(message => message.Contains("secret-detail"));
+    }
+
+    /// <summary>A refund for an order the gateway does not know is refused without being sent, whichever code says so.</summary>
+    /// <param name="status">The HTTP status of the gateway's answer.</param>
+    /// <param name="body">The answer.</param>
+    /// <param name="code">The gateway code the refusal carries.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(200, """{"errorCode":6,"errorMessage":"Unregistered orderId"}""", 6)]
+    [InlineData(500, """{"message":"Wrong order id","code":"9500"}""", 9500)]
+    public async Task RefundAsync_ForAnUnknownOrder_ThrowsWithoutRefundingAsync(int status, string body, int code)
+    {
+        var gateway = CreateGateway();
+        _http.Enqueue((System.Net.HttpStatusCode)status, body);
+
+        var act = () => gateway.RefundAsync(new RefundInstruction("gw-x", 5000, "refund-1", 0), CancellationToken.None);
+
+        var ex = (await act.Should().ThrowAsync<InecobankApiException>()).Which;
+        ex.Kind.Should().Be(InecobankFailureKind.Gateway);
+        ex.GatewayCode.Should().Be(code);
+        ex.Message.Should().Contain("nothing to refund");
+        _http.Requests.Should().ContainSingle();
+    }
+
+    /// <summary>A refused reversal for an order the gateway no longer knows is not cancellable.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelPaymentAsync_ReverseRefusedAndOrderNowUnknown_IsNotCancellableAsync()
+    {
+        var gateway = CreateGateway();
+        _http.Enqueue("""{"errorCode":0,"orderStatus":0}""");
+        _http.Enqueue("""{"errorCode":5,"errorMessage":"Access denied"}""");
+        _http.Enqueue(System.Net.HttpStatusCode.InternalServerError, """{"message":"Wrong order id","code":"9500"}""");
+
+        var result = await gateway.CancelPaymentAsync("gw-4", CancellationToken.None);
+
+        result.Should().Be(new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null));
+    }
+
+    /// <summary>A blank order id is refused before the gateway is asked to cancel it.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelPaymentAsync_RefusesABlankOrderIdAsync()
+    {
+        var gateway = CreateGateway();
+
+        var act = () => gateway.CancelPaymentAsync(" ", CancellationToken.None);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        _http.Requests.Should().BeEmpty();
     }
 }

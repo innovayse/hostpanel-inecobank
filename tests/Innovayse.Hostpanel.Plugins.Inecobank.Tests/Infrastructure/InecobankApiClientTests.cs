@@ -4,6 +4,7 @@ using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Inecobank.Tests.Fixtures;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -100,7 +101,7 @@ public class InecobankApiClientTests : IAsyncLifetime
             CancellationToken.None);
 
         var ex = await act.Should().ThrowAsync<InecobankApiException>();
-        ex.Which.ErrorCode.Should().Be(1);
+        ex.Which.GatewayCode.Should().Be(1);
     }
 
     /// <summary>Get order status async, parses string and number error codes.</summary>
@@ -213,7 +214,7 @@ public class InecobankApiClientTests : IAsyncLifetime
 
         _http.Enqueue("""{"errorCode":5,"errorMessage":"Access denied"}""");
         var act = () => client.ReverseAsync("order-9", CancellationToken.None);
-        (await act.Should().ThrowAsync<InecobankApiException>()).Which.ErrorCode.Should().Be(5);
+        (await act.Should().ThrowAsync<InecobankApiException>()).Which.GatewayCode.Should().Be(5);
     }
 
     /// <summary>Refund async, sends order id and minor amount, throws on error.</summary>
@@ -228,7 +229,7 @@ public class InecobankApiClientTests : IAsyncLifetime
 
         _http.Enqueue("""{"errorCode":7,"errorMessage":"System error"}""");
         var act = () => client.RefundAsync("order-9", 5000, CancellationToken.None);
-        (await act.Should().ThrowAsync<InecobankApiException>()).Which.ErrorCode.Should().Be(7);
+        (await act.Should().ThrowAsync<InecobankApiException>()).Which.GatewayCode.Should().Be(7);
     }
 
     // The live gateway answers ordinary business outcomes with a 500 and a JSON body that names

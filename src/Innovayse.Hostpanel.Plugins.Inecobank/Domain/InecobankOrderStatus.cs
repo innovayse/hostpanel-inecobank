@@ -1,9 +1,13 @@
+using Innovayse.Hostpanel.Plugins.Inecobank.Domain.Enums;
+
 namespace Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 
-/// <summary>Parsed getOrderStatusExtended.do response.</summary>
+/// <summary>
+/// Parsed getOrderStatusExtended.do response. A refusal by the gateway is data here, not an exception, so the caller
+/// decides what each error code means for the operation it is doing. The gateway's own message text is never read.
+/// </summary>
 /// <param name="ErrorCode">Gateway errorCode (0 = request processed; does NOT mean paid).</param>
 /// <param name="OrderStatus">Gateway orderStatus (2 = deposited); null when absent.</param>
-/// <param name="ErrorMessage">Gateway errorMessage when present.</param>
 /// <param name="AuthRefNum">Bank reference number when present (used as the transaction id).</param>
 /// <param name="Amount">
 /// The registered order amount in minor units when present; what was asked for, not what was taken.
@@ -25,10 +29,16 @@ namespace Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 internal sealed record InecobankOrderStatus(
     int ErrorCode,
     int? OrderStatus,
-    string? ErrorMessage,
     string? AuthRefNum,
     long? Amount,
     string? Currency,
     long? DepositedAmount = null,
     long? RefundedAmount = null,
-    bool RefundedAmountUnreadable = false);
+    bool RefundedAmountUnreadable = false)
+{
+    /// <summary>Gets a value indicating whether the gateway processed the request.</summary>
+    public bool IsSuccess => ErrorCode == (int)InecobankErrorCode.Success;
+
+    /// <summary>Gets a value indicating whether the gateway has no record of the order id, under either of the codes it answers with.</summary>
+    public bool IsUnknownOrder => ErrorCode is (int)InecobankErrorCode.UnregisteredOrderId or (int)InecobankErrorCode.WrongOrderId;
+}

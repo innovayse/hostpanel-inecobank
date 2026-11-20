@@ -7,6 +7,7 @@ using Innovayse.Hostpanel.Plugins.Inecobank.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -23,30 +24,6 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "inecobank";
-
-    /// <summary>
-    /// The gateway's getOrderStatusExtended.do errorCode meaning "unregistered orderId":
-    /// the session is unknown to the gateway (e.g. it never completed registration or has
-    /// expired) and is treated as declined rather than surfaced as an API error.
-    /// </summary>
-    private const int UnregisteredOrderIdErrorCode = 6;
-
-    /// <summary>
-    /// The other code this gateway answers with for an order id it does not know:
-    /// <c>{"message":"Wrong order id","code":"9500"}</c>, alongside HTTP 500.
-    /// </summary>
-    /// <remarks>
-    /// The manual documents only <see cref="UnregisteredOrderIdErrorCode"/>, but the live
-    /// gateway returns this one, and the difference matters in both directions. A reconciler
-    /// asking about a session the bank never registered must read "no such order" and settle,
-    /// not raise; and the admin panel's connection probe is built on exactly this response:
-    /// reaching it proves the credentials were accepted, since a bad password never gets far
-    /// enough to be told the order id is wrong.
-    /// </remarks>
-    private const int WrongOrderIdErrorCode = 9500;
-
-    /// <summary>The payment page language used when neither the instruction nor the settings name one: Armenian.</summary>
-    private const string DefaultLanguage = "hy";
 
     /// <summary>
     /// The reason logged when the gateway states no currency this plugin offers as a
@@ -109,8 +86,21 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     public string CurrencyCode => InecobankCurrencies.IsSupported(Currency()) ? Currency() : InecobankCurrencies.UnknownNumeric;
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The return address is not an absolute https address.</exception>
+    /// <exception cref="InvalidOperationException">A setting is missing or malformed.</exception>
+    /// <exception cref="InecobankApiException">The gateway refused the order or the call failed.</exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(instruction);
+
+        // Checked before the first call to the gateway: a registered order whose return address is unusable cannot be
+        // taken back, and the payer would come back over plain text or not at all.
+        if (!InecobankReturnUrl.IsAllowed(instruction.ReturnUrl))
+        {
+            throw new ArgumentException("The return address must be an absolute https address.", nameof(instruction));
+        }
+
         var client = CreateClient();
         var currency = RequireCurrency();
         var result = await client.RegisterOrderAsync(
@@ -120,32 +110,21 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
                 currency,
                 instruction.ReturnUrl,
                 instruction.Description,
-                instruction.Language ?? Language()),
+                PageLanguage(instruction.Language)),
             ct);
         return new PaymentSession(result.OrderId, result.FormUrl);
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InecobankApiException">The status could not be read, or the gateway refused the question.</exception>
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
-        var status = await CreateClient().GetOrderStatusAsync(gatewayOrderId, Language(), ct);
+        var status = await ReadStatusAsync(CreateClient(), gatewayOrderId, ct);
 
         // The session is unknown to the gateway: treat as declined.
-        if (status.ErrorCode is UnregisteredOrderIdErrorCode or WrongOrderIdErrorCode)
+        if (status.IsUnknownOrder)
         {
             return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, $"{RawErrorCodePrefix}{status.ErrorCode}");
-        }
-
-        if (status.ErrorCode != 0)
-        {
-            // The gateway's own text goes to the log only; the exception carries the code.
-            _logger.LogWarning(
-                "Inecobank {Endpoint} answered error {Code}: {GatewayMessage}",
-                InecobankEndpoints.GetOrderStatusExtended,
-                status.ErrorCode,
-                status.ErrorMessage);
-            throw new InecobankApiException(
-                status.ErrorCode, $"{InecobankEndpoints.GetOrderStatusExtended}: gateway error {status.ErrorCode}.");
         }
 
         // errorCode 0 says only "request processed": the payment verdict lives in orderStatus.
@@ -186,21 +165,29 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The order is read first: only one that is registered, held or in 3-D Secure can be reversed, and a deposited one is
+    /// given back by a refund. After a refused reversal the order is read once more to tell one that is already reversed
+    /// (<see cref="PaymentCancelOutcome.AlreadyCancelled"/>) from one that can no longer be reversed
+    /// (<see cref="PaymentCancelOutcome.NotCancellable"/>), so a repeated cancel never fails. A refusal for an order that
+    /// is still open is rethrown, because its cause is not known.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is blank.</exception>
+    /// <exception cref="InecobankApiException">
+    /// The outcome is unknown: the gateway could not be reached, refused the credentials or the question, or refused the
+    /// reversal of an order that is still open.
+    /// </exception>
     public async Task<PaymentCancelResult> CancelPaymentAsync(string gatewayOrderId, CancellationToken ct)
     {
-        var client = CreateClient();
-        var status = await client.GetOrderStatusAsync(gatewayOrderId, Language(), ct);
+        ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
 
-        // An order the bank does not know has nothing to void; any other error leaves the state unknown, so it throws.
-        if (status.ErrorCode is UnregisteredOrderIdErrorCode or WrongOrderIdErrorCode)
+        var client = CreateClient();
+        var status = await ReadStatusAsync(client, gatewayOrderId, ct);
+
+        // An order the bank does not know has nothing to void.
+        if (status.IsUnknownOrder)
         {
             return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
-        }
-
-        if (status.ErrorCode != 0)
-        {
-            throw new InecobankApiException(
-                status.ErrorCode, $"{InecobankEndpoints.GetOrderStatusExtended}: gateway error {status.ErrorCode}.");
         }
 
         switch ((InecobankOrderStatusCode?)status.OrderStatus)
@@ -221,14 +208,24 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
             await client.ReverseAsync(gatewayOrderId, ct);
             return new PaymentCancelResult(PaymentCancelOutcome.Cancelled, gatewayOrderId);
         }
-        catch (InecobankApiException ex) when (ex.ErrorCode > 0)
+        catch (InecobankApiException refusal) when (refusal.Kind == InecobankFailureKind.Gateway)
         {
             // The bank refused. The order may have been reversed or settled since the status read, so ask once more
-            // rather than guess: only a transport failure (negative code) leaves the outcome unknown and propagates.
-            var after = await client.GetOrderStatusAsync(gatewayOrderId, Language(), ct);
-            return (InecobankOrderStatusCode?)after.OrderStatus == InecobankOrderStatusCode.AuthorizationReversed
-                ? new PaymentCancelResult(PaymentCancelOutcome.AlreadyCancelled, gatewayOrderId)
-                : new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
+            // rather than guess; a transport failure or rejected credentials leave the outcome unknown and propagate.
+            var after = await ReadStatusAsync(client, gatewayOrderId, ct);
+            switch (after.IsUnknownOrder ? null : (InecobankOrderStatusCode?)after.OrderStatus)
+            {
+                case InecobankOrderStatusCode.AuthorizationReversed:
+                    return new PaymentCancelResult(PaymentCancelOutcome.AlreadyCancelled, gatewayOrderId);
+                case InecobankOrderStatusCode.Registered:
+                case InecobankOrderStatusCode.PreAuthorized:
+                case InecobankOrderStatusCode.AcsAuthenticationInitiated:
+                    // Still open, yet the bank refused: the cause is not known, so the refusal is reported, not hidden.
+                    throw;
+                default:
+                    // Deposited, refunded, declined or an order the bank no longer knows: nothing left to reverse.
+                    return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
+            }
         }
     }
 
@@ -251,16 +248,15 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
     private async Task<string> RefundOnceAsync(string gatewayOrderId, long amountMinor, long alreadyRefundedMinor, string? refundId, CancellationToken ct)
     {
         var client = CreateClient();
-        var status = await client.GetOrderStatusAsync(gatewayOrderId, Language(), ct);
-        if (status.ErrorCode != 0)
+        var status = await ReadStatusAsync(client, gatewayOrderId, ct);
+
+        // An order the bank does not know has nothing to give back, and the refund is not sent at it.
+        if (status.IsUnknownOrder)
         {
-            _logger.LogWarning(
-                "Inecobank {Endpoint} answered error {Code} before a refund: {GatewayMessage}",
-                InecobankEndpoints.GetOrderStatusExtended,
-                status.ErrorCode,
-                status.ErrorMessage);
             throw new InecobankApiException(
-                status.ErrorCode, $"{InecobankEndpoints.GetOrderStatusExtended}: gateway error {status.ErrorCode}.");
+                InecobankFailureKind.Gateway,
+                $"{InecobankEndpoints.GetOrderStatusExtended}: the order is unknown, so there is nothing to refund.",
+                status.ErrorCode);
         }
 
         // An absent total may mean nothing was refunded, but one that is present and unreadable cannot be compared
@@ -268,7 +264,7 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
         if (status.RefundedAmountUnreadable)
         {
             throw new InecobankApiException(
-                InecobankApiException.TransportFailure,
+                InecobankFailureKind.Transport,
                 $"{InecobankEndpoints.GetOrderStatusExtended}: the refunded total is not a whole number.");
         }
 
@@ -350,15 +346,6 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
         var userName = Require(InecobankConfigKeys.Username);
         var password = Require(InecobankConfigKeys.Password);
 
-        // The merchant password is posted to this address, so anything but an https origin without credentials is
-        // refused before a request exists. The address itself is left out of the message: a pasted URL can carry a
-        // credential, and the message ends up in logs.
-        if (!InecobankGatewayUrl.TryParse(baseUrl, out _))
-        {
-            throw new InvalidOperationException(
-                "The Inecobank gateway URL must be an absolute https address without a user name or password.");
-        }
-
         // The setting is the origin only; the client appends /payment/rest/<endpoint> itself. An
         // admin copying an endpoint URL out of the merchant manual is the easy mistake here, and
         // left alone it produces a doubled path and a bare "request to the gateway failed" that
@@ -368,6 +355,16 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
             throw new InvalidOperationException(
                 $"The Inecobank gateway URL must be the base address only (e.g. https://pg.inecoecom.am), " +
                 $"without '{InecobankEndpoints.BasePath}'.");
+        }
+
+        // The merchant password is posted to this address, so anything but an https origin with a public DNS name,
+        // without credentials, path, query or fragment, is refused before a request exists. The address itself is left
+        // out of the message: a pasted URL can carry a credential, and the message ends up in logs.
+        if (!InecobankGatewayUrl.TryParse(baseUrl, out _))
+        {
+            throw new InvalidOperationException(
+                "The Inecobank gateway URL must be an https origin with a public host name, scheme and host only, "
+                + "without a path or a user name or password.");
         }
 
         return new InecobankApiClient(
@@ -389,9 +386,43 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
             : throw new InvalidOperationException($"Inecobank currency '{currency}' is not one this plugin offers.");
     }
 
-    /// <summary>Gets the configured ISO 639-1 payment page language, defaulting to Armenian.</summary>
-    /// <returns>The language code.</returns>
-    private string Language() => GetConfig(InecobankConfigKeys.Language) is { Length: > 0 } l ? l : DefaultLanguage;
+    /// <summary>Picks the payment page language: the payer's when the page offers it, else the saved default, else Armenian.</summary>
+    /// <param name="payerLanguage">The ISO 639-1 language of the payment instruction, or <see langword="null"/>.</param>
+    /// <returns>The language code the gateway takes.</returns>
+    private string PageLanguage(string? payerLanguage)
+    {
+        if (InecobankLanguages.TryParse(payerLanguage, out var language)
+            || InecobankLanguages.TryParse(GetConfig(InecobankConfigKeys.Language), out language))
+        {
+            return InecobankLanguages.ToWire(language);
+        }
+
+        return InecobankLanguages.ToWire(InecobankLanguages.Default);
+    }
+
+    /// <summary>Reads an order's status and refuses any error code except success and an unknown order.</summary>
+    /// <param name="client">The API client.</param>
+    /// <param name="gatewayOrderId">The gateway's order id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A status that is either a success or an unknown order; callers check <see cref="InecobankOrderStatus.IsUnknownOrder"/>.</returns>
+    /// <exception cref="InecobankApiException">The call failed or the gateway answered any other error code.</exception>
+    private async Task<InecobankOrderStatus> ReadStatusAsync(
+        IInecobankApi client, string gatewayOrderId, CancellationToken ct)
+    {
+        var status = await client.GetOrderStatusAsync(gatewayOrderId, PageLanguage(null), ct);
+        if (status.IsSuccess || status.IsUnknownOrder)
+        {
+            return status;
+        }
+
+        // The gateway's own text is never read; the code is what an operator looks up.
+        _logger.LogWarning(
+            "Inecobank {Endpoint} answered error {Code}", InecobankEndpoints.GetOrderStatusExtended, status.ErrorCode);
+        throw new InecobankApiException(
+            InecobankFailureKind.Gateway,
+            $"{InecobankEndpoints.GetOrderStatusExtended}: gateway error {status.ErrorCode}.",
+            status.ErrorCode);
+    }
 
     /// <summary>Reads a required integration setting, throwing when it is not configured.</summary>
     /// <param name="key">The setting key.</param>

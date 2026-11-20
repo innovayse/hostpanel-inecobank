@@ -2,7 +2,7 @@ using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Inecobank.Application;
-using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
+using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Inecobank.Tests.Fixtures;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -130,7 +130,7 @@ public class InecobankLiveResponseShapeTests : IAsyncLifetime
             CancellationToken.None);
 
         var ex = (await act.Should().ThrowAsync<InecobankApiException>()).Which;
-        ex.ErrorCode.Should().Be(9001);
+        ex.GatewayCode.Should().Be(9001);
         ex.Message.Should().NotContain("Merchant is blocked");
     }
 
