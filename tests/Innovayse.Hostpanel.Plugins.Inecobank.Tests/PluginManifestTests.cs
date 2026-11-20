@@ -122,7 +122,7 @@ public sealed partial class PluginManifestTests
         settings[InecobankConfigKeys.GatewayUrl].Type.Should().Be(PluginSettingType.Url);
         settings[InecobankConfigKeys.Username].Type.Should().Be(PluginSettingType.Text);
         settings[InecobankConfigKeys.Currency].Type.Should().Be(PluginSettingType.Select);
-        settings[InecobankConfigKeys.Language].Type.Should().Be(PluginSettingType.Text);
+        settings[InecobankConfigKeys.Language].Type.Should().Be(PluginSettingType.Select);
         settings.Values.Where(setting => setting.Required).Select(setting => setting.Key).Should().Equal(
             InecobankConfigKeys.GatewayUrl, InecobankConfigKeys.Username, InecobankConfigKeys.Password);
     }

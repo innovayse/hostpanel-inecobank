@@ -29,11 +29,11 @@ It is a payment plugin built only against the published [`Hostpanel.Sdk`](https:
 
 | Key | Required | Meaning |
 |---|---|---|
-| `gateway_url` | yes | The gateway's base address, for example `https://pg.inecoecom.am`. An absolute `https` origin with no path and no user name or password in it; anything else is refused. The payment page address the bank returns must be on the same host. |
+| `gateway_url` | yes | The gateway's base address, for example `https://pg.inecoecom.am`. An absolute `https` origin with a public DNS name (an IP address, `localhost` and a single label name are refused), with no path, query, fragment, user name or password in it; anything else is refused before a request is made, and the message never repeats the address. The payment page address the bank returns must be on the same host. |
 | `username` | yes | Merchant API user name. |
 | `password` | yes | Merchant API password. |
 | `currency` | no | A choice of `051` (AMD), `840` (USD), `978` (EUR) or `643` (RUB). Default `051`. All four have two decimals in ISO 4217, so the amount in minor units goes to the bank as it is; a currency with another exponent is not offered. |
-| `language` | no | Payment page language, ISO 639-1. Default `hy`. |
+| `language` | no | A choice of `hy` (Armenian), `ru` (Russian) or `en` (English), used when the payer's own language is not one of them. The payer's language from the payment is used when the page offers it, and the older code `am` is read as Armenian. Default `hy`. |
 
 The plugin id (`inecobank`) and these keys are the ones installations already use, so settings, secrets, invoices and ledger rows keep working.
 
@@ -49,7 +49,9 @@ The plugin id (`inecobank`) and these keys are the ones installations already us
 ## Refunds and cancelling
 
 * `refund.do` has no idempotency key, so a repeated call whose answer was lost would refund twice. Before refunding, the plugin reads `getOrderStatusExtended.do` and skips the refund, answering the same reference, when the refunded total the bank reports (`paymentAmountInfo.refundedAmount`, or the whole order amount for an order in status 4) is at least `AlreadyRefundedMinor + AmountMinor` of the instruction, where `AlreadyRefundedMinor` is what the host recorded as refunded before this refund. Otherwise it sends the refund, so a second partial refund smaller than the first is sent and only a retry is skipped. The bank gives no refund reference, so the reference is the gateway order id. If the status cannot be read, or `paymentAmountInfo.refundedAmount` is present but not a whole number, the call throws and nothing is refunded; an absent `refundedAmount` counts as nothing refunded.
-* `IPaymentCancelPlugin` is implemented with `reverse.do`. An order that is registered, pre-authorized or in 3-D Secure (0, 1, 5) is reversed and answers `Cancelled`. An order already reversed (3) answers `AlreadyCancelled`. A deposited, refunded or declined order, an order id the bank does not know, and a reverse the bank refuses while the order is not reversed answer `NotCancellable`. A failure on our side of the call throws, because the outcome is then unknown.
+* A refund for an order the bank does not know (error code 6 or 9500 on the status read) is refused without being sent, with the gateway code on the exception.
+* The bank's own message text is neither logged nor put in an exception: only the error code is, because it is a vendor response body.
+* `IPaymentCancelPlugin` is implemented with `reverse.do`. An order that is registered, pre-authorized or in 3-D Secure (0, 1, 5) is reversed and answers `Cancelled`. An order already reversed (3) answers `AlreadyCancelled`. A deposited, refunded or declined order, an order id the bank does not know, and a reverse the bank refuses after the order was settled answer `NotCancellable`. A reverse the bank refuses while the order is still open is rethrown with the gateway code, because its cause is not known. A failure on our side of the call throws, because the outcome is then unknown.
 
 ## How it talks to the host
 

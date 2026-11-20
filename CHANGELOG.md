@@ -3,6 +3,26 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows semantic versioning.
 
+## [1.1.0] - 2026-11-20
+
+### Changed
+
+- The gateway address is checked as strictly as the ArCa plugin checks it. The merchant password is posted there, so only an https origin with a public DNS name is accepted: an IP address, `localhost`, a single label name, a path, a query, a fragment and credentials are all refused before a request exists, and the message never repeats the address. An address that already carries the REST path still gets the message that names the mistake. This also applies to an address saved by an earlier version: one saved with a path or with an IP address is now refused, so after updating the administrator must save a plain https origin with a DNS name, for example `https://pg.inecoecom.am`.
+- The return address of a payment must be an absolute https address without credentials. It is checked before the order is registered, because a registered order cannot be taken back.
+- The language setting is a choice of Armenian, Russian and English. The payer's language is used when the page offers it, else the saved language, else Armenian, and the older Armenian code `am` is read as Armenian. The stored values `hy`, `ru` and `en` keep working, so installed settings are kept. The currency options now carry translated labels, and a test pins every text of the manifest in all three languages.
+- The gateway's message text is no longer logged. Only the error code is, for a refused status, refund, reversal or any other call.
+- A reversal the bank refuses while the order is still open is rethrown with the gateway code, as the other gateway plugins do, instead of answering that the order is not cancellable. A refusal for an order that was settled or reversed in the meantime still answers as before.
+- A refund for an order the bank does not know is refused without being sent, with a message of its own.
+- Failures carry a kind (gateway, transport, rejected credentials) and the gateway code, in place of a negative code. The exception moved from the Domain to the Infrastructure layer, the error codes 6 and 9500 are one enum, and the field and member names of the gateway are named constants in `Infrastructure/Json`, with the lenient JSON readers moved out of the client.
+
+### Tests
+
+- New tests for the address, return address and language rules, for the manifest texts, for the refused reversal that leaves the order open, for the refund of an unknown order and for log lines that carry no gateway text.
+
+### Not done
+
+- Replacing this plugin with a bank preset of the ArCa plugin, and the features that follow from it (saved cards, pre authorization, the payment notification, an order expiry), is a decision for the owner. The new payment states for reversed and refunded orders need a change in the SDK. The setting key style and the manifest location are kept, because installed settings are keyed by them.
+
 ## [1.0.4] - 2026-11-12
 
 ### Changed

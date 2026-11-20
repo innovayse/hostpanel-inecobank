@@ -1,8 +1,10 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Inecobank.Domain;
+using Innovayse.Hostpanel.Plugins.Inecobank.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.Inecobank.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Inecobank.Tests.Fixtures;
 using Microsoft.Extensions.Logging.Abstractions;
 using Polly.CircuitBreaker;
@@ -53,7 +55,7 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
         var thrown = await Assert.ThrowsAsync<InecobankApiException>(() =>
             client.RefundAsync("gw-order-1", 500, CancellationToken.None));
 
-        thrown.ErrorCode.Should().BeNegative();
+        thrown.Kind.Should().NotBe(InecobankFailureKind.Gateway);
         thrown.InnerException.Should().BeSameAs(timeout);
     }
 
@@ -68,7 +70,7 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
         var thrown = await Assert.ThrowsAsync<InecobankApiException>(() =>
             client.GetOrderStatusAsync("gw-order-1", null, CancellationToken.None));
 
-        thrown.ErrorCode.Should().BeNegative();
+        thrown.Kind.Should().NotBe(InecobankFailureKind.Gateway);
         thrown.InnerException.Should().BeSameAs(open);
     }
 
@@ -83,7 +85,7 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
             new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", "Invoice #1", "hy"),
             CancellationToken.None));
 
-        thrown.ErrorCode.Should().BeNegative();
+        thrown.Kind.Should().NotBe(InecobankFailureKind.Gateway);
     }
 
     /// <summary>
@@ -99,7 +101,7 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
         var thrown = await Assert.ThrowsAsync<InecobankApiException>(() =>
             client.RefundAsync("gw-order-1", 500, CancellationToken.None));
 
-        thrown.ErrorCode.Should().BeNegative();
+        thrown.Kind.Should().NotBe(InecobankFailureKind.Gateway);
         thrown.Message.Should().NotContain("testpg");
         thrown.InnerException.Should().BeOfType<PluginHttpException>()
             .Which.Fault.Should().Be(PluginHttpFault.Transport);
@@ -117,7 +119,7 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
         var thrown = await Assert.ThrowsAsync<InecobankApiException>(() =>
             client.GetOrderStatusAsync("gw-order-1", null, CancellationToken.None));
 
-        thrown.ErrorCode.Should().BeNegative();
+        thrown.Kind.Should().NotBe(InecobankFailureKind.Gateway);
         thrown.InnerException.Should().BeOfType<PluginHttpException>()
             .Which.Fault.Should().Be(PluginHttpFault.TooLarge);
     }
