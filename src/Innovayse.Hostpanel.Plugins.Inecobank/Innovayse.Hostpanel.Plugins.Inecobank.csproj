@@ -3,7 +3,7 @@
     <RootNamespace>Innovayse.Hostpanel.Plugins.Inecobank</RootNamespace>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Inecobank</AssemblyName>
     <!-- Keep in step with "version" in ../../plugin.json; PluginManifestTests fails when they differ. -->
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>Inecobank card payments for Hostpanel, as an installable plugin.</Description>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
