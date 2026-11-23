@@ -111,6 +111,10 @@ The `sign` job refuses to start when the key or the URL is missing or malformed,
 * When the GitHub release for the tag already exists, the `plan` job skips building, signing and creating it. A tag with an existing release, such as `v1.0.0`, is therefore never rebuilt or re-signed.
 * To retry only the upload for an existing release, run the `Release` workflow by hand (`workflow_dispatch`) from the tag ref itself and enter the same tag as the `tag` input. It runs the `publish` job alone, in the `release` environment.
 
+## Brand assets
+
+The Inecobank mark in `assets/icon.svg` and on the marketplace cover is the official mark published by Inecobank, the site icon at https://www.inecobank.am/static/assets/images/small-logo.svg (from https://www.inecobank.am), with its path data and colour unaltered. The name and logo belong to their owner. They are used here only to identify the integration, and they do not mean the owner endorses this plugin. The plugin's licence does not cover the logo.
+
 ## Licence
 
 GNU Affero General Public License v3.0 or later, the same as Hostpanel. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
