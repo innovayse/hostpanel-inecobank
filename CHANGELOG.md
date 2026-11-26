@@ -3,6 +3,12 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows semantic versioning.
 
+## [1.2.2] - 2026-11-26
+
+### Fixed
+
+- `minHostVersion` is now 0.9.0, the first Hostpanel that ships SDK 3.11.0, which the plugin is built on. The marketplace refused 1.2.1 for asking for less, so 1.2.1 was never published.
+
 ## [1.2.1] - 2026-11-26
 
 ### Changed
