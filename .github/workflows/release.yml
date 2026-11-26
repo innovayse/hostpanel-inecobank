@@ -317,8 +317,9 @@ jobs:
           fi
           version="${tag#v}"
           archive="${PLUGIN_ID}-${version}.zip"
+          # A self-hosted runner keeps its workspace between runs, so an earlier attempt's download is replaced.
           mkdir -p download
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir download --pattern "$archive" --pattern "$archive.sha256"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir download --clobber --pattern "$archive" --pattern "$archive.sha256"
           # The asset must be the one the release holds, byte for byte, and intact.
           (cd download && sha256sum -c "$archive.sha256")
           echo "VERSION=$version" >> "$GITHUB_ENV"

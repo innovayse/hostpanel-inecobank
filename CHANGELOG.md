@@ -3,6 +3,13 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows semantic versioning.
 
+## [1.2.1] - 2026-11-26
+
+### Changed
+
+- Signed with the publisher's current key; no functional change.
+- The releases 1.1.0 and 1.2.0 were never published, so their changes below are part of this release.
+
 ## [1.2.0] - 2026-11-21
 
 A minor release; `minHostVersion` is unchanged and the SDK moves from 3.7.0 to 3.11.0.
