@@ -83,7 +83,7 @@ public class InecobankApiClientTests : IAsyncLifetime
 
         await client.RegisterOrderAsync(
             new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r",
-                "50% off + extras\r\nline2" + new string('x', 120), null),
+                "50% off + extras\r\nline2" + new string('x', 120), null, 1800),
             CancellationToken.None);
 
         var body = System.Net.WebUtility.UrlDecode(_http.Requests[0].Body);
