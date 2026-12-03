@@ -55,7 +55,7 @@ public class InecobankApiClientTests : IAsyncLifetime
 
         var result = await client.RegisterOrderAsync(
             new InecobankOrderRegistration("INV42-1755850000", 250000, "051",
-                "https://portal.example.com/payment/result?invoice=42", "Invoice #42", "hy"),
+                "https://portal.example.com/payment/result?invoice=42", "Invoice #42", "hy", 1800),
             CancellationToken.None);
 
         result.OrderId.Should().Be("32faa424-858a");
@@ -69,6 +69,9 @@ public class InecobankApiClientTests : IAsyncLifetime
         body.Should().Contain("amount=250000");
         body.Should().Contain("currency=051"); // gateway defaults to 643 (RUB) when omitted, so it must always be explicit
         body.Should().Contain("language=hy");
+        // The payer who fails or abandons the page comes back to the same address, and the order expires after 30 minutes.
+        body.Should().Contain("failUrl=https%3A%2F%2Fportal.example.com%2Fpayment%2Fresult%3Finvoice%3D42");
+        body.Should().Contain("sessionTimeoutSecs=1800");
     }
 
     /// <summary>Register order async, sanitizes forbidden description characters.</summary>
@@ -97,7 +100,7 @@ public class InecobankApiClientTests : IAsyncLifetime
         _http.Enqueue("""{"errorCode":"1","errorMessage":"Order already processed"}""");
 
         var act = () => client.RegisterOrderAsync(
-            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null),
+            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null, 1800),
             CancellationToken.None);
 
         var ex = await act.Should().ThrowAsync<InecobankApiException>();
@@ -246,7 +249,7 @@ public class InecobankApiClientTests : IAsyncLifetime
         _http.Enqueue(HttpStatusCode.BadGateway, "<html>upstream error</html>");
 
         var act = () => client.RegisterOrderAsync(
-            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null),
+            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null, 1800),
             CancellationToken.None);
 
         var ex = await act.Should().ThrowAsync<InecobankApiException>();
@@ -262,7 +265,7 @@ public class InecobankApiClientTests : IAsyncLifetime
         _http.Enqueue("this is not json");
 
         var act = () => client.RegisterOrderAsync(
-            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null),
+            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null, 1800),
             CancellationToken.None);
 
         var ex = await act.Should().ThrowAsync<InecobankApiException>();
@@ -287,7 +290,7 @@ public class InecobankApiClientTests : IAsyncLifetime
         _http.Enqueue($$"""{"orderId":"o1","formUrl":"{{formUrl}}"}""");
 
         var act = () => client.RegisterOrderAsync(
-            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null),
+            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", null, null, 1800),
             CancellationToken.None);
 
         var ex = await act.Should().ThrowAsync<InecobankApiException>();
@@ -306,7 +309,7 @@ public class InecobankApiClientTests : IAsyncLifetime
 
         _http.Enqueue("""{"orderId":"o1","formUrl":"https://testpg.example.am/pay"}""");
         await client.RegisterOrderAsync(
-            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", "Invoice #1", "hy"),
+            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", "Invoice #1", "hy", 1800),
             CancellationToken.None);
 
         _http.Enqueue("""{"errorCode":0,"orderStatus":2,"authRefNum":"ref-1"}""");

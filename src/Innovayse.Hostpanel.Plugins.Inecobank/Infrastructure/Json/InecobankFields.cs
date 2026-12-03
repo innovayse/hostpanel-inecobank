@@ -24,6 +24,12 @@ internal static class InecobankFields
     /// <summary>Request: the address the payer returns to.</summary>
     public const string ReturnUrl = "returnUrl";
 
+    /// <summary>Request: the address the payer lands on when the payment fails.</summary>
+    public const string FailUrl = "failUrl";
+
+    /// <summary>Request: seconds the payment page stays open before the order expires.</summary>
+    public const string SessionTimeoutSecs = "sessionTimeoutSecs";
+
     /// <summary>Request: the order description.</summary>
     public const string Description = "description";
 

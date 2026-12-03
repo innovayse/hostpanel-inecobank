@@ -82,7 +82,7 @@ public class InecobankApiClientFailureTests : IAsyncLifetime
         var client = CreateClient(new TaskCanceledException("The request was canceled due to the configured timeout."));
 
         var thrown = await Assert.ThrowsAsync<InecobankApiException>(() => client.RegisterOrderAsync(
-            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", "Invoice #1", "hy"),
+            new InecobankOrderRegistration("INV1-1", 100, "051", "https://x/r", "Invoice #1", "hy", 1800),
             CancellationToken.None));
 
         thrown.Kind.Should().NotBe(InecobankFailureKind.Gateway);
