@@ -10,7 +10,7 @@
 
 Published by Innovayse. Card payments for [Hostpanel](https://github.com/innovayse/hostpanel) through Inecobank's hosted payment page (the Armenian Card gateway). The customer is sent to the bank's page, pays there and returns to the invoice. The plugin registers the order, reads its status, refunds it and cancels an unsettled one; it never sees a card number.
 
-It is a payment plugin built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.11.0) and installed into Hostpanel as a signed package.
+It is a payment plugin built only against the published [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to 3.19.0; it needs Hostpanel 0.12.0 or newer) and installed into Hostpanel as a signed package.
 
 ## Install
 
@@ -39,7 +39,7 @@ The plugin id (`inecobank`) and these keys are the ones installations already us
 
 ## Status mapping
 
-`orderStatus` 2 (deposited) is paid, but only when the bank reports `paymentAmountInfo.depositedAmount` above zero and a `currency` the plugin offers; otherwise it stays pending with a warning. The registered order `amount` is never used as the paid amount, it is what was asked for and not what the bank took. The currency is read as the three-digit ISO 4217 numeric code exactly as the `currency` setting lists it (`051`, `840`, `978` or `643`); a short or alphabetic form such as `51` or `AMD` is not accepted and the order stays pending. 6 (authorization declined) is declined, and so is an order id the bank does not know. 0, 1 and 5 are pending. 3 (authorization reversed) and 4 (refunded) are pending too, not declined: the SDK has no refunded state, and declined would tell the host the session is dead so another may open against money that was taken and returned. Pending keeps the host waiting and credits nothing, so an operator settles it.
+`orderStatus` 2 (deposited) is paid, but only when the bank reports `paymentAmountInfo.depositedAmount` above zero and a `currency` the plugin offers; otherwise it stays pending with a warning. The registered order `amount` is never used as the paid amount, it is what was asked for and not what the bank took. The currency is read as the three-digit ISO 4217 numeric code exactly as the `currency` setting lists it (`051`, `840`, `978` or `643`); a short or alphabetic form such as `51` or `AMD` is not accepted and the order stays pending. 6 (authorization declined) is declined with the generic failure reason, and so is an order id the bank does not know. 3 (authorization reversed) and 4 (refunded) are declined too, as the SDK documents for a cancelled or refunded payment. The SDK state `Reversed` is not used: it is for a payment the gateway takes back by itself after confirming it, and this gateway's status does not say so. 0, 1 and 5 are pending, which keeps the host waiting and credits nothing.
 
 ## Assumptions to verify in the sandbox
 
@@ -118,3 +118,13 @@ The Inecobank mark in `assets/icon.svg` and on the marketplace cover is the offi
 ## Licence
 
 GNU Affero General Public License v3.0 or later, the same as Hostpanel. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Payment page lifetime and the fail address
+
+Every order is registered with `sessionTimeoutSecs` of 1800 (30 minutes; the bank's own default is 20) and with `failUrl` equal to the return address, so a payer whose payment fails or is abandoned lands on the same page and the host reads the verdict from the status.
+
+## Not supported
+
+* Saved cards (`getBindings.do`, `paymentOrderBinding.do`, `unBindCard.do`): the bank enables them per merchant and publishes no document for its own gateway, and charging a stored card without the payer present cannot be checked without a merchant that has them. Not implemented, so no invoice is ever charged on an unverified path.
+* Pre authorization (`registerPreAuth.do`, `deposit.do`): the SDK has no capture contract, so the host could not complete a held order. The orders this plugin registers are one-stage.
+* The payment notification callback: the format and its signature depend on the bank's merchant settings and are not published, so a callback that could not be authenticated is not accepted. The host reads the status when the payer returns.

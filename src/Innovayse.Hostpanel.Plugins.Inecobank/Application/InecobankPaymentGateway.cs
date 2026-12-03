@@ -110,7 +110,8 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
                 currency,
                 instruction.ReturnUrl,
                 instruction.Description,
-                PageLanguage(instruction.Language)),
+                PageLanguage(instruction.Language),
+                InecobankOrderRegistration.DefaultSessionTimeoutSeconds),
             ct);
         return new PaymentSession(result.OrderId, result.FormUrl);
     }
@@ -128,15 +129,21 @@ public sealed class InecobankPaymentGateway : PaymentGatewayBase, IPaymentCancel
         }
 
         // errorCode 0 says only "request processed": the payment verdict lives in orderStatus.
-        // Refunded and AuthorizationReversed are not reported as Declined. The SDK has no refunded state, and Declined
-        // tells the host the old session is dead so a new one may start; for an order whose money was taken and then
-        // returned (or whose hold was reversed) that would let a second payment open against it unattended. Pending
-        // keeps the host waiting and credits nothing, so an operator settles it. Only an issuer refusal is a decline.
+        // AuthorizationReversed (the hold was released before any deposit) and Refunded (the deposit was given back) are
+        // Declined, as the SDK documents for a cancelled or refunded payment. Reversed is not used: it is for a payment the
+        // gateway took back by itself after confirming it, and this gateway's status carries no such signal, so a refund
+        // the host asked for is never mistaken for one.
         var raw = $"{RawOrderStatusPrefix}{status.OrderStatus?.ToString(CultureInfo.InvariantCulture) ?? "none"}";
         return (InecobankOrderStatusCode?)status.OrderStatus switch
         {
             InecobankOrderStatusCode.Deposited => MapPaidStatus(status, raw, gatewayOrderId),
-            InecobankOrderStatusCode.AuthorizationDeclined => new GatewayPaymentStatus(GatewayPaymentState.Declined, null, raw),
+            InecobankOrderStatusCode.AuthorizationDeclined => new GatewayPaymentStatus(GatewayPaymentState.Declined, null, raw)
+            {
+                // The status gives a decline but no portable reason, so the generic one is reported and no gateway text.
+                FailureReason = PaymentFailureReason.Declined,
+            },
+            InecobankOrderStatusCode.AuthorizationReversed or InecobankOrderStatusCode.Refunded =>
+                new GatewayPaymentStatus(GatewayPaymentState.Declined, null, raw),
             _ => new GatewayPaymentStatus(GatewayPaymentState.Pending, null, raw),
         };
     }

@@ -133,8 +133,8 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
     [InlineData(0, GatewayPaymentState.Pending)]
     [InlineData(1, GatewayPaymentState.Pending)]
     [InlineData(5, GatewayPaymentState.Pending)]
-    [InlineData(3, GatewayPaymentState.Pending)]
-    [InlineData(4, GatewayPaymentState.Pending)]
+    [InlineData(3, GatewayPaymentState.Declined)]
+    [InlineData(4, GatewayPaymentState.Declined)]
     [InlineData(6, GatewayPaymentState.Declined)]
     public async Task GetStatusAsync_MapsOrderStatus(int orderStatus, GatewayPaymentState expected)
     {
@@ -159,22 +159,37 @@ public class InecobankPaymentGatewayTests : IAsyncLifetime
         }
     }
 
-    /// <summary>A refunded order or a reversed hold is never reported as declined: Declined would let a new session open against money that moved.</summary>
+    /// <summary>A reversed hold and a refunded order are declined, never the charge-back state, and carry no failure reason.</summary>
     /// <param name="orderStatus">The gateway order status number, 3 reversed or 4 refunded.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
-    public async Task GetStatusAsync_RefundedOrReversed_IsNeverDeclinedAsync(int orderStatus)
+    public async Task GetStatusAsync_ReversedOrRefunded_IsDeclinedNotReversedAsync(int orderStatus)
     {
         var gateway = CreateGateway();
         _http.Enqueue($$"""{"errorCode":0,"orderStatus":{{orderStatus}}}""");
 
         var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
 
-        status.State.Should().Be(GatewayPaymentState.Pending);
+        status.State.Should().Be(GatewayPaymentState.Declined);
         status.TransactionId.Should().BeNull();
+        status.FailureReason.Should().BeNull();
         status.RawStatus.Should().Be($"orderStatus:{orderStatus}");
+    }
+
+    /// <summary>An issuer refusal is declined with the generic portable reason and no gateway text.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_AuthorizationDeclined_CarriesTheGenericFailureReasonAsync()
+    {
+        var gateway = CreateGateway();
+        _http.Enqueue("""{"errorCode":0,"orderStatus":6}""");
+
+        var status = await gateway.GetStatusAsync("gw-1", CancellationToken.None);
+
+        status.State.Should().Be(GatewayPaymentState.Declined);
+        status.FailureReason.Should().Be(PaymentFailureReason.Declined);
     }
 
     /// <summary>A gateway address that is not an absolute https origin without credentials is refused before any request.</summary>

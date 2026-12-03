@@ -77,6 +77,8 @@ internal sealed class InecobankApiClient : IInecobankApi
             [InecobankFields.Amount] = registration.AmountMinor.ToString(CultureInfo.InvariantCulture),
             [InecobankFields.Currency] = registration.Currency,
             [InecobankFields.ReturnUrl] = registration.ReturnUrl,
+            [InecobankFields.FailUrl] = registration.ReturnUrl,
+            [InecobankFields.SessionTimeoutSecs] = registration.SessionTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
         };
 
         var description = SanitizeDescription(registration.Description);

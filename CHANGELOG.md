@@ -3,6 +3,24 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows semantic versioning.
 
+## [1.3.0] - 2026-12-03
+
+A minor release; `minHostVersion` is 0.12.0, the first Hostpanel that ships SDK 3.19.0.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.19.0, and `plugin.json` names it as `sdkPackageVersion`.
+- An order whose hold was reversed (`orderStatus` 3) and an order that was refunded (`orderStatus` 4) are reported as declined, as the SDK documents and as the other gateway plugins do, and not as pending. An issuer refusal carries the generic failure reason `Declined`. The SDK state `Reversed` is not used, because this gateway's status does not say a confirmed payment was taken back.
+- Every order is registered with a payment page lifetime of 30 minutes (`sessionTimeoutSecs`) and with a fail address equal to the return address (`failUrl`).
+
+### Tests
+
+- New tests for the declined states of orders 3, 4 and 6, the failure reason, the new request fields and the manifest's SDK and host versions.
+
+### Not done
+
+- Saved cards, pre authorization and the payment notification are not built: the bank publishes no document for its own gateway and enables them per merchant, the SDK has no capture contract, and a callback that cannot be authenticated must not be accepted. The reasons are in the README.
+
 ## [1.2.3] - 2026-11-26
 
 ### Fixed

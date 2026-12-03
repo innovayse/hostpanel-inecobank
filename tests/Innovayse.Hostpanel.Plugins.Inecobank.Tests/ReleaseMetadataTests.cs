@@ -93,6 +93,16 @@ public sealed class ReleaseMetadataTests
         }
     }
 
+    /// <summary>The manifest names the SDK package it is built on and the first host that ships it.</summary>
+    [Fact]
+    public void Manifest_NamesSdk319AndHost012()
+    {
+        using var manifest = ReadManifest();
+
+        Assert.Equal("3.19.0", Text(manifest, "sdkPackageVersion"));
+        Assert.Equal("0.12.0", Text(manifest, "minHostVersion"));
+    }
+
     /// <summary>The manifest states its permissions: the list is present and holds only names the marketplace knows.</summary>
     [Fact]
     public void Manifest_DeclaresItsPermissions()
